@@ -29,7 +29,7 @@ back to the source pages.
 | Ingestion worker | BullMQ, LangChain (PDF loading, chunking) |
 | Queue            | Valkey                                    |
 | Vector store     | Qdrant                                    |
-| LLM / embeddings | OpenAI                                    |
+| LLM / embeddings | Google Gemini                             |
 | Monorepo         | pnpm workspaces                           |
 
 ## Repository layout
@@ -47,10 +47,32 @@ packages/
 
 Requirements: Node.js 24+, pnpm (via Corepack) and Docker.
 
-```bash
-corepack enable        # makes the pinned pnpm version available
-pnpm install
-```
+1. Install dependencies. Corepack provides the pnpm version pinned in `package.json`.
+
+   ```bash
+   corepack enable
+   pnpm install
+   ```
+
+2. Create your local config and add your Gemini API key. `.env` is gitignored.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Start Valkey and Qdrant. Both listen on `localhost` only, and `--wait` returns once they are healthy.
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+   The Qdrant dashboard is at <http://localhost:6333/dashboard>.
+
+| Task                              | Command                  |
+| --------------------------------- | ------------------------ |
+| Stop services (keep data)         | `docker compose down`    |
+| Stop services and delete all data | `docker compose down -v` |
+| Follow service logs               | `docker compose logs -f` |
 
 Setup instructions for each app will be added as the apps land.
 

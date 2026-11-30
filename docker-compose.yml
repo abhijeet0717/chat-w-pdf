@@ -1,0 +1,44 @@
+name: chat-w-pdf
+
+services:
+  valkey:
+    image: valkey/valkey:9.2.1-alpine
+    # BullMQ needs persistence and must never have its keys evicted.
+    command:
+      [
+        'valkey-server',
+        '--appendonly',
+        'yes',
+        '--maxmemory-policy',
+        'noeviction',
+      ]
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - '127.0.0.1:6333:6333'
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image ships without curl/wget, so query /readyz with bash's /dev/tcp.
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\r\n\r\n' >&3 && grep -q '200 OK' <&3
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  valkey-data:
+  qdrant-data:

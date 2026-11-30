@@ -5,10 +5,21 @@ import { z } from 'zod';
  * groups it needs with its own variables and passes the result to `loadEnv`.
  */
 
-/** Both the API (query embeddings) and the worker (chunk embeddings) must use the same model. */
-export const openAIEnv = z.object({
-  OPENAI_API_KEY: z.string().min(1),
-  OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+/**
+ * The API (query embeddings) and the worker (chunk embeddings) must use the same
+ * model and dimensions, or search results are meaningless. Changing either one
+ * requires re-embedding every stored document.
+ */
+export const geminiEnv = z.object({
+  GEMINI_API_KEY: z.string().min(1),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-2'),
+  /** Gemini supports 128–3072; 768, 1536 and 3072 are the recommended sizes. */
+  GEMINI_EMBEDDING_DIMENSIONS: z.coerce
+    .number()
+    .int()
+    .min(128)
+    .max(3072)
+    .default(768),
 });
 
 /** Valkey backs the BullMQ ingestion queue. */
