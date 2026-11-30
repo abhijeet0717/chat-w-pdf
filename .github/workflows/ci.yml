@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    name: Lint and format
+    name: Checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -22,3 +22,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test

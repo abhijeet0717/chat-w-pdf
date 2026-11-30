@@ -1,0 +1,54 @@
+import { z } from 'zod';
+
+/**
+ * Environment variables shared by more than one app. Each app combines the
+ * groups it needs with its own variables and passes the result to `loadEnv`.
+ */
+
+/** Both the API (query embeddings) and the worker (chunk embeddings) must use the same model. */
+export const openAIEnv = z.object({
+  OPENAI_API_KEY: z.string().min(1),
+  OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+});
+
+/** Valkey backs the BullMQ ingestion queue. */
+export const valkeyEnv = z.object({
+  VALKEY_URL: z.url().default('redis://localhost:6379'),
+});
+
+export const qdrantEnv = z.object({
+  QDRANT_URL: z.url().default('http://localhost:6333'),
+  QDRANT_API_KEY: z.string().min(1).optional(),
+  QDRANT_COLLECTION: z.string().min(1).default('documents'),
+});
+
+/** The API writes uploaded files here and the worker reads them. */
+export const storageEnv = z.object({
+  UPLOAD_DIR: z.string().min(1).default('./uploads'),
+});
+
+export class EnvValidationError extends Error {
+  override name = 'EnvValidationError';
+}
+
+type EnvSource = Record<string, string | undefined>;
+
+/**
+ * Validates environment variables against `schema` and returns the typed result.
+ * Throws an `EnvValidationError` listing every invalid variable by name. Values are
+ * never included in the message, so secrets cannot leak into logs.
+ */
+export function loadEnv<T extends z.ZodType>(
+  schema: T,
+  source: EnvSource = process.env,
+): z.output<T> {
+  const result = schema.safeParse(source);
+  if (result.success) {
+    return result.data;
+  }
+
+  const problems = result.error.issues
+    .map((issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+    .join('\n');
+  throw new EnvValidationError(`Invalid environment variables:\n${problems}`);
+}
