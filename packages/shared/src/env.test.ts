@@ -4,24 +4,25 @@ import { z } from 'zod';
 import {
   EnvValidationError,
   loadEnv,
-  openAIEnv,
+  geminiEnv,
   qdrantEnv,
   valkeyEnv,
 } from './env.ts';
 
 const schema = z.object({
-  ...openAIEnv.shape,
+  ...geminiEnv.shape,
   ...valkeyEnv.shape,
   ...qdrantEnv.shape,
 });
 
 describe('loadEnv', () => {
   it('applies defaults when only required variables are set', () => {
-    const env = loadEnv(schema, { OPENAI_API_KEY: 'sk-test' });
+    const env = loadEnv(schema, { GEMINI_API_KEY: 'test-key' });
 
     expect(env).toEqual({
-      OPENAI_API_KEY: 'sk-test',
-      OPENAI_EMBEDDING_MODEL: 'text-embedding-3-small',
+      GEMINI_API_KEY: 'test-key',
+      GEMINI_EMBEDDING_MODEL: 'gemini-embedding-2',
+      GEMINI_EMBEDDING_DIMENSIONS: 768,
       VALKEY_URL: 'redis://localhost:6379',
       QDRANT_URL: 'http://localhost:6333',
       QDRANT_COLLECTION: 'documents',
@@ -29,17 +30,35 @@ describe('loadEnv', () => {
   });
 
   it('drops variables the schema does not declare', () => {
-    const env = loadEnv(schema, { OPENAI_API_KEY: 'sk-test', UNRELATED: 'x' });
+    const env = loadEnv(schema, { GEMINI_API_KEY: 'test-key', UNRELATED: 'x' });
 
     expect(env).not.toHaveProperty('UNRELATED');
   });
 
+  it('parses embedding dimensions from a string', () => {
+    const env = loadEnv(schema, {
+      GEMINI_API_KEY: 'test-key',
+      GEMINI_EMBEDDING_DIMENSIONS: '1536',
+    });
+
+    expect(env.GEMINI_EMBEDDING_DIMENSIONS).toBe(1536);
+  });
+
+  it('rejects embedding dimensions outside what Gemini supports', () => {
+    expect(() =>
+      loadEnv(schema, {
+        GEMINI_API_KEY: 'test-key',
+        GEMINI_EMBEDDING_DIMENSIONS: '4096',
+      }),
+    ).toThrow(/GEMINI_EMBEDDING_DIMENSIONS/);
+  });
+
   it('reports every invalid variable in one error', () => {
     const run = () =>
-      loadEnv(schema, { OPENAI_API_KEY: '', QDRANT_URL: 'not a url' });
+      loadEnv(schema, { GEMINI_API_KEY: '', QDRANT_URL: 'not a url' });
 
     expect(run).toThrow(EnvValidationError);
-    expect(run).toThrow(/OPENAI_API_KEY/);
+    expect(run).toThrow(/GEMINI_API_KEY/);
     expect(run).toThrow(/QDRANT_URL/);
   });
 
@@ -47,7 +66,7 @@ describe('loadEnv', () => {
     const secret = 'super-secret-value';
 
     expect(() =>
-      loadEnv(schema, { OPENAI_API_KEY: 'sk-test', VALKEY_URL: secret }),
+      loadEnv(schema, { GEMINI_API_KEY: 'test-key', VALKEY_URL: secret }),
     ).toThrow(
       expect.objectContaining({
         message: expect.not.stringContaining(secret) as unknown,
