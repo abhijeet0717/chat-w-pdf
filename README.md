@@ -61,6 +61,8 @@ Setup instructions for each app will be added as the apps land.
 | `pnpm lint`         | Lint the repo with ESLint      |
 | `pnpm format`       | Format all files with Prettier |
 | `pnpm format:check` | Check formatting (used in CI)  |
+| `pnpm typecheck`    | Typecheck all packages         |
+| `pnpm test`         | Run all tests                  |
 
 Branches are named `feat/…`, `fix/…`, `chore/…` or `docs/…` and merged into `main`
 through a pull request. Commit messages follow
