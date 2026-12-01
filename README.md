@@ -74,7 +74,23 @@ Requirements: Node.js 24+, pnpm (via Corepack) and Docker.
 | Stop services and delete all data | `docker compose down -v` |
 | Follow service logs               | `docker compose logs -f` |
 
-Setup instructions for each app will be added as the apps land.
+### API
+
+```bash
+pnpm --filter @chat-w-pdf/api dev
+```
+
+Runs on <http://localhost:8000> and restarts on file changes. Configuration comes from the
+root `.env`; the API exits with a list of problems if any value is invalid.
+
+| Endpoint          | Description                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `GET /health`     | `200` when Valkey and Qdrant are reachable, otherwise `503` naming the failing service                |
+| `POST /documents` | Upload a PDF as multipart field `file`; returns `202` with a `documentId` and queues it for ingestion |
+
+```bash
+curl -F "file=@report.pdf" http://localhost:8000/documents
+```
 
 ## Development
 
