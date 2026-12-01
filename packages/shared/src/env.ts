@@ -1,4 +1,9 @@
+import { resolve } from 'node:path';
+
 import { z } from 'zod';
+
+/** Repository root. This package runs from source, so the path is stable. */
+const repoRoot = resolve(import.meta.dirname, '../../..');
 
 /**
  * Environment variables shared by more than one app. Each app combines the
@@ -33,9 +38,17 @@ export const qdrantEnv = z.object({
   QDRANT_COLLECTION: z.string().min(1).default('documents'),
 });
 
-/** The API writes uploaded files here and the worker reads them. */
+/**
+ * The API writes uploaded files here and the worker reads them. Relative paths
+ * resolve against the repository root, not the working directory, because the
+ * API and worker run from different directories but must share this folder.
+ */
 export const storageEnv = z.object({
-  UPLOAD_DIR: z.string().min(1).default('./uploads'),
+  UPLOAD_DIR: z
+    .string()
+    .min(1)
+    .default('uploads')
+    .transform((dir) => resolve(repoRoot, dir)),
 });
 
 export class EnvValidationError extends Error {

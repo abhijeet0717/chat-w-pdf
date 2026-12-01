@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -6,6 +8,7 @@ import {
   loadEnv,
   geminiEnv,
   qdrantEnv,
+  storageEnv,
   valkeyEnv,
 } from './env.ts';
 
@@ -72,5 +75,27 @@ describe('loadEnv', () => {
         message: expect.not.stringContaining(secret) as unknown,
       }),
     );
+  });
+});
+
+describe('storageEnv', () => {
+  const repoRoot = resolve(import.meta.dirname, '../../..');
+
+  it('resolves a relative UPLOAD_DIR against the repository root', () => {
+    const env = loadEnv(storageEnv, { UPLOAD_DIR: './data/uploads' });
+
+    expect(env.UPLOAD_DIR).toBe(resolve(repoRoot, 'data/uploads'));
+  });
+
+  it('defaults to <repo>/uploads', () => {
+    expect(loadEnv(storageEnv, {}).UPLOAD_DIR).toBe(
+      resolve(repoRoot, 'uploads'),
+    );
+  });
+
+  it('keeps an absolute UPLOAD_DIR unchanged', () => {
+    expect(
+      loadEnv(storageEnv, { UPLOAD_DIR: '/var/data/uploads' }).UPLOAD_DIR,
+    ).toBe('/var/data/uploads');
   });
 });
