@@ -193,6 +193,29 @@ The app calls the API at `http://localhost:8000`. To use another address, set
 the web app. The conversation is kept in the browser tab only, so reloading the page
 starts a new one.
 
+### Docker images
+
+The API and the worker run in production as Docker images, built from the one
+`Dockerfile` with the `APP` build argument:
+
+```bash
+docker build --build-arg APP=api -t chat-w-pdf-api .
+docker build --build-arg APP=worker -t chat-w-pdf-worker .
+```
+
+The images run the TypeScript sources with Node directly, contain only production
+dependencies and run as a non-root user. They read their configuration from
+environment variables, never from a `.env` file. To try them against the services from
+`docker-compose.yml`, pass the settings and point them at the host:
+
+```bash
+docker run --rm --env-file .env -e VALKEY_URL=redis://host.docker.internal:6379 \
+  -e QDRANT_URL=http://host.docker.internal:6333 -e S3_ENDPOINT=http://host.docker.internal:9000 \
+  -p 8000:8000 chat-w-pdf-api
+```
+
+CI builds both images on every pull request and checks that they start.
+
 ## Development
 
 | Command             | What it does                   |
