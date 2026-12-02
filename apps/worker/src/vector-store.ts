@@ -1,14 +1,5 @@
+import type { ChunkPayload } from '@chat-w-pdf/shared';
 import { QdrantClient } from '@qdrant/js-client-rest';
-
-/** Payload stored with every chunk vector. The API reads these fields when answering questions. */
-// A type alias (not an interface) so it is assignable to Qdrant's Record<string, unknown> payload.
-export type ChunkPayload = {
-  documentId: string;
-  documentName: string;
-  page: number;
-  chunkIndex: number;
-  text: string;
-};
 
 export interface ChunkPoint {
   id: string;

@@ -21,16 +21,16 @@ back to the source pages.
                                  └───────────┘             └────────────┘
 ```
 
-| Part             | Tech                                      |
-| ---------------- | ----------------------------------------- |
-| Frontend         | Next.js, React, Tailwind, shadcn/ui       |
-| Auth             | Clerk                                     |
-| API              | Node.js, Express, TypeScript              |
-| Ingestion worker | BullMQ, LangChain (PDF loading, chunking) |
-| Queue            | Valkey                                    |
-| Vector store     | Qdrant                                    |
-| LLM / embeddings | Google Gemini                             |
-| Monorepo         | pnpm workspaces                           |
+| Part             | Tech                                |
+| ---------------- | ----------------------------------- |
+| Frontend         | Next.js, React, Tailwind, shadcn/ui |
+| Auth             | Clerk                               |
+| API              | Node.js, Express, TypeScript        |
+| Ingestion worker | BullMQ, unpdf (PDF text extraction) |
+| Queue            | Valkey                              |
+| Vector store     | Qdrant                              |
+| LLM / embeddings | Google Gemini                       |
+| Monorepo         | pnpm workspaces                     |
 
 ## Repository layout
 
@@ -81,16 +81,54 @@ pnpm --filter @chat-w-pdf/api dev
 ```
 
 Runs on <http://localhost:8000> and restarts on file changes. Configuration comes from the
-root `.env`; the API exits with a list of problems if any value is invalid.
+root `.env`; the API exits with a list of problems if any value is invalid. Requires
+`GEMINI_API_KEY`, because questions are embedded and answered with Gemini.
 
-| Endpoint          | Description                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------- |
-| `GET /health`     | `200` when Valkey and Qdrant are reachable, otherwise `503` naming the failing service                |
-| `POST /documents` | Upload a PDF as multipart field `file`; returns `202` with a `documentId` and queues it for ingestion |
+| Endpoint                           | Description                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                      | `200` when Valkey and Qdrant are reachable, otherwise `503` naming the failing service                        |
+| `POST /documents`                  | Upload a PDF as multipart field `file`; returns `202` with a `documentId` and queues it for ingestion         |
+| `GET /documents/:documentId`       | Processing status: `queued`, `processing`, `ready` (with chunk and page counts) or `failed` (with the reason) |
+| `POST /documents/:documentId/chat` | Ask a question about a `ready` document; streams the answer as server-sent events                             |
 
 ```bash
 curl -F "file=@report.pdf" http://localhost:8000/documents
+curl http://localhost:8000/documents/<documentId>
+curl -N http://localhost:8000/documents/<documentId>/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What are the main findings?"}'
 ```
+
+#### Chat
+
+The question is embedded, the most similar chunks of the document are retrieved from
+Qdrant, and Gemini (`GEMINI_CHAT_MODEL`) answers from those excerpts only, citing pages
+like `(p. 12)`. The request body is:
+
+```json
+{
+  "question": "Which year had the highest revenue?",
+  "history": [
+    { "role": "user", "text": "How did revenue change?" },
+    { "role": "assistant", "text": "It grew 12% (p. 3)." }
+  ]
+}
+```
+
+`history` is optional: earlier messages, oldest first, so follow-up questions have
+context. The response is a stream of events:
+
+| Event     | Data                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| `sources` | `{ "sources": [{ "page", "chunkIndex", "score", "text" }] }`, the excerpts used, best match first |
+| `delta`   | `{ "text": "…" }`, the next part of the answer                                                    |
+| `done`    | `{}`, the answer is complete                                                                      |
+| `error`   | `{ "error": "…" }`, the answer failed part-way                                                    |
+
+Errors before the stream starts are regular JSON responses: `400` invalid request, `404`
+unknown or unprocessed document, `429` Gemini rate limit, `503` Gemini overloaded (after
+two quick retries), `504` Gemini stopped responding (no answer within 30 seconds), `502`
+other Gemini errors such as an invalid key or model.
 
 ### Worker
 

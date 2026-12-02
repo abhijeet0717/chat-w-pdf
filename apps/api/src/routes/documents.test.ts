@@ -87,3 +87,41 @@ describe('POST /documents', () => {
     expect(await readdir(ctx.uploadDir)).toEqual([]);
   });
 });
+
+describe('GET /documents/:documentId', () => {
+  const ctx = useTestApp();
+  const ID = '8f1a563b-2c64-4d6a-9d0e-3b1f2a4c5d6e';
+
+  it('returns the processing status', async () => {
+    ctx.getDocumentStatus.mockResolvedValue({
+      status: 'ready',
+      pages: 48,
+      chunks: 185,
+    });
+
+    const response = await request(ctx.app).get(`/documents/${ID}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      documentId: ID,
+      status: 'ready',
+      pages: 48,
+      chunks: 185,
+    });
+    expect(ctx.getDocumentStatus).toHaveBeenCalledWith(ID);
+  });
+
+  it('returns 404 for an unknown document', async () => {
+    const response = await request(ctx.app).get(`/documents/${ID}`);
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: 'Document not found.' });
+  });
+
+  it('returns 404 without a lookup when the id is not a UUID', async () => {
+    const response = await request(ctx.app).get('/documents/..%2Fetc');
+
+    expect(response.status).toBe(404);
+    expect(ctx.getDocumentStatus).not.toHaveBeenCalled();
+  });
+});

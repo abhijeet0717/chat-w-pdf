@@ -6,11 +6,7 @@ import {
 import { UnrecoverableError } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  createEmbedder,
-  formatDocumentText,
-  type Clock,
-} from './embeddings.ts';
+import { createEmbedder, type Clock } from './embeddings.ts';
 
 /** Fake Gemini that returns one vector per Content, encoding the text length. */
 function fakeGemini(dimensions: number) {
@@ -254,14 +250,6 @@ describe('rate limiting', () => {
     expect(error).toHaveProperty(
       'message',
       'Gemini API error 429: Quota exceeded.',
-    );
-  });
-});
-
-describe('formatDocumentText', () => {
-  it('uses the gemini-embedding-2 document prefix', () => {
-    expect(formatDocumentText('Report.pdf', 'Revenue grew.')).toBe(
-      'title: Report.pdf | text: Revenue grew.',
     );
   });
 });

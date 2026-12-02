@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 
-import { ingestionJobSchema } from '@chat-w-pdf/shared';
+import { formatDocumentText, ingestionJobSchema } from '@chat-w-pdf/shared';
 import { UnrecoverableError } from 'bullmq';
 
 import { chunkPages } from './chunk.ts';
-import { formatDocumentText, type Embedder } from './embeddings.ts';
+import type { Embedder } from './embeddings.ts';
 import type { VectorStore } from './vector-store.ts';
 
 export interface IngestDeps {
