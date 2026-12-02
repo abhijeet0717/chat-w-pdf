@@ -1,0 +1,108 @@
+name: Deploy
+
+# Ships the backend after CI passes on main: builds the Docker image, pushes it to
+# GitHub Container Registry, tells Render to run it and waits until /health reports
+# the new version. The web app is deployed separately, by Vercel's Git integration.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Runs an image that is already in the registry, e.g. to roll back.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit SHA of the image to deploy
+        required: true
+
+# One deployment at a time. A newer one waits rather than cancelling one in progress.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    name: Deploy backend
+    # After CI succeeded for a push to main, never for a pull request.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version || github.event.workflow_run.head_sha }}
+    steps:
+      - name: Name the image
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-server" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+        if: github.event_name == 'workflow_run'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: docker/setup-buildx-action@v4
+        if: github.event_name == 'workflow_run'
+      - uses: docker/login-action@v4
+        if: github.event_name == 'workflow_run'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the image
+        uses: docker/build-push-action@v7
+        if: github.event_name == 'workflow_run'
+        with:
+          context: .
+          push: true
+          build-args: APP_VERSION=${{ env.VERSION }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Tell Render to run the image
+        id: render
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::warning::Not deployed: the RENDER_DEPLOY_HOOK_URL secret isn't set. See Deployment in the README."
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          image=$(jq -rn --arg image "$IMAGE:$VERSION" '$image | @uri')
+          curl --silent --show-error --fail -X POST -o /dev/null "$DEPLOY_HOOK&imgURL=$image"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      # Free Render instances sleep when idle and take about a minute to wake up.
+      - name: Wait until the new version answers
+        if: steps.render.outputs.deployed == 'true'
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::error::Set the API_URL repository variable to the API's public URL."
+            exit 1
+          fi
+          for attempt in $(seq 1 40); do
+            health=$(curl --silent --max-time 15 "$API_URL/health" || true)
+            version=$(jq -r '.version // empty' <<<"$health" 2>/dev/null || true)
+            if [ "$version" = "$VERSION" ]; then
+              echo "$health"
+              if [ "$(jq -r .status <<<"$health")" = "ok" ]; then
+                echo "Version $VERSION is live."
+                exit 0
+              fi
+              echo "::error::Version $VERSION is running, but a service it needs is down."
+              exit 1
+            fi
+            echo "Attempt $attempt: live version is ${version:-unknown}, waiting for $VERSION"
+            sleep 15
+          done
+          echo "::error::Version $VERSION wasn't live after 15 minutes. Check the Render dashboard."
+          exit 1
