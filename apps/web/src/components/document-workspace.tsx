@@ -82,7 +82,18 @@ export function DocumentWorkspace({ documentId }: { documentId: string }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader>
+      <SiteHeader
+        actions={
+          <Link
+            href="/"
+            className={buttonStyles.headerSecondary}
+            aria-label="Upload a PDF"
+          >
+            <Plus className="size-4" aria-hidden />
+            <span className="hidden sm:inline">Upload a PDF</span>
+          </Link>
+        }
+      >
         {document && (
           <div className="flex min-w-0 flex-1 items-center gap-2.5 border-l border-line pl-4">
             <FileText
@@ -96,14 +107,6 @@ export function DocumentWorkspace({ documentId }: { documentId: string }) {
             <DocumentMeta document={document} />
           </div>
         )}
-        <Link
-          href="/"
-          className={`${buttonStyles.secondary} ml-auto h-9 px-3`}
-          aria-label="Upload a PDF"
-        >
-          <Plus className="size-4" aria-hidden />
-          <span className="hidden sm:inline">Upload a PDF</span>
-        </Link>
       </SiteHeader>
 
       <main className="flex flex-1 flex-col">

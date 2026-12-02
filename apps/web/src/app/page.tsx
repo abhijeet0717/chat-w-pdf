@@ -1,4 +1,7 @@
-import { SiteHeader } from '@/components/ui.tsx';
+import { Show } from '@clerk/nextjs';
+import { LockKeyhole } from 'lucide-react';
+
+import { buttonStyles, SignInAction, SiteHeader } from '@/components/ui.tsx';
 import { UploadPanel } from '@/components/upload-panel.tsx';
 
 export default function HomePage() {
@@ -14,9 +17,32 @@ export default function HomePage() {
           so every claim is easy to check.
         </p>
         <div className="mt-8">
-          <UploadPanel />
+          <Show when="signed-in" fallback={<SignInPrompt />}>
+            <UploadPanel />
+          </Show>
         </div>
       </main>
     </>
+  );
+}
+
+/** Takes the upload area's place, at the same size, until the visitor signs in. */
+function SignInPrompt() {
+  return (
+    <div className="flex min-h-56 flex-col items-center justify-center rounded-surface border border-dashed border-line-strong bg-surface px-6 py-10 text-center">
+      <span
+        className="flex size-11 items-center justify-center rounded-full bg-tint text-ink-soft"
+        aria-hidden
+      >
+        <LockKeyhole className="size-5" strokeWidth={1.75} />
+      </span>
+      <p className="mt-4 font-medium">Sign in to upload a PDF</p>
+      <p className="mt-1 max-w-xs text-sm text-pretty text-ink-muted">
+        Your documents and questions are visible only to you.
+      </p>
+      <div className="mt-5">
+        <SignInAction className={buttonStyles.primary} />
+      </div>
+    </div>
   );
 }
