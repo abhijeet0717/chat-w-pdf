@@ -11,7 +11,6 @@ const OWNER = 'user_owner';
 const DATA = {
   documentId: ID,
   userId: OWNER,
-  filePath: '/uploads/x.pdf',
   originalName: 'Report.pdf',
 };
 

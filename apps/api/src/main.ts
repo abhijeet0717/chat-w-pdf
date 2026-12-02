@@ -1,6 +1,5 @@
-import { mkdir } from 'node:fs/promises';
-
 import {
+  createPdfStore,
   EnvValidationError,
   INGESTION_QUEUE,
   loadEnv,
@@ -31,8 +30,6 @@ try {
   }
   throw error;
 }
-
-await mkdir(env.UPLOAD_DIR, { recursive: true });
 
 // Fail fast when Valkey is down instead of holding upload requests open.
 const redis = new Redis(env.VALKEY_URL, {
@@ -74,6 +71,8 @@ const chunks = createChunkSearch({
   collection: env.QDRANT_COLLECTION,
 });
 
+const pdfs = createPdfStore(env);
+
 const app = createApp({
   corsOrigin: env.CORS_ORIGIN,
   verifySession: clerkMiddleware({
@@ -83,7 +82,7 @@ const app = createApp({
     authorizedParties: [env.CORS_ORIGIN],
   }),
   getUserId: (req) => getAuth(req).userId,
-  uploadDir: env.UPLOAD_DIR,
+  pdfs,
   maxUploadBytes: env.MAX_UPLOAD_MB * 1024 * 1024,
   documentIndex: createDocumentIndex(redis),
   deleteChunks: chunks.deleteDocument,
@@ -123,6 +122,7 @@ const app = createApp({
       });
       return response.ok;
     },
+    storage: pdfs.isReachable,
   },
 });
 

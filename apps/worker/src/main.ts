@@ -1,4 +1,5 @@
 import {
+  createPdfStore,
   EnvValidationError,
   INGESTION_QUEUE,
   loadEnv,
@@ -43,8 +44,10 @@ connection.on('ready', () => {
   }
 });
 
+const pdfs = createPdfStore(env);
+
 const deps = {
-  uploadDir: env.UPLOAD_DIR,
+  readPdf: pdfs.get,
   extractPages,
   embed: createGeminiEmbedder(new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }), {
     model: env.GEMINI_EMBEDDING_MODEL,

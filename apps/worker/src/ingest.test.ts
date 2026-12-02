@@ -1,9 +1,5 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { UnrecoverableError } from 'bullmq';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Embedder } from './embeddings.ts';
 import { ingestDocument, type IngestDeps } from './ingest.ts';
@@ -13,9 +9,11 @@ import type { VectorStore } from './vector-store.ts';
 
 const documentId = '7f9c2b1e-4a3d-4c8e-9b6f-1d2e3f4a5b6c';
 const userId = 'user_owner';
+const job = { documentId, userId, originalName: 'Handbook.pdf' };
 
 describe('ingestDocument', () => {
-  let uploadDir: string;
+  /** Stands in for object storage. */
+  let pdfs: Map<string, Uint8Array>;
   let deps: IngestDeps & {
     embed: ReturnType<typeof vi.fn<Embedder>>;
     store: {
@@ -23,10 +21,10 @@ describe('ingestDocument', () => {
     };
   };
 
-  beforeEach(async () => {
-    uploadDir = await mkdtemp(join(tmpdir(), 'chat-w-pdf-worker-'));
+  beforeEach(() => {
+    pdfs = new Map();
     deps = {
-      uploadDir,
+      readPdf: (id) => Promise.resolve(pdfs.get(id)),
       extractPages,
       embed: vi.fn<Embedder>((texts) =>
         Promise.resolve(texts.map(() => [0.1, 0.2])),
@@ -39,22 +37,12 @@ describe('ingestDocument', () => {
     };
   });
 
-  afterEach(async () => {
-    await rm(uploadDir, { recursive: true, force: true });
-  });
-
-  async function storePdf(pages: string[]) {
-    const filePath = join(uploadDir, `${documentId}.pdf`);
-    await writeFile(filePath, makePdf(pages));
-    return { documentId, userId, filePath, originalName: 'Handbook.pdf' };
+  function storePdf(pages: string[]) {
+    pdfs.set(documentId, makePdf(pages));
   }
 
   it('extracts, chunks, embeds and stores a document with page numbers', async () => {
-    const job = await storePdf([
-      'Welcome to the handbook.',
-      '',
-      'Holidays are listed here.',
-    ]);
+    storePdf(['Welcome to the handbook.', '', 'Holidays are listed here.']);
 
     const result = await ingestDocument(job, deps);
 
@@ -92,34 +80,25 @@ describe('ingestDocument', () => {
     ).rejects.toBeInstanceOf(UnrecoverableError);
   });
 
-  it('refuses to read files outside UPLOAD_DIR', async () => {
-    const job = {
-      documentId,
-      userId,
-      filePath: '/etc/passwd',
-      originalName: 'x.pdf',
-    };
-
-    await expect(ingestDocument(job, deps)).rejects.toThrow(
-      'outside UPLOAD_DIR',
-    );
-  });
-
   it('fails without retrying when the file is missing', async () => {
-    const job = {
-      documentId,
-      userId,
-      filePath: join(uploadDir, 'gone.pdf'),
-      originalName: 'x.pdf',
-    };
-
     await expect(ingestDocument(job, deps)).rejects.toBeInstanceOf(
       UnrecoverableError,
     );
   });
 
+  it('lets storage errors through so BullMQ retries them', async () => {
+    deps.readPdf = () => Promise.reject(new Error('connect ETIMEDOUT'));
+
+    const error: unknown = await ingestDocument(job, deps).catch(
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(UnrecoverableError);
+  });
+
   it('fails without retrying when the PDF has no text', async () => {
-    const job = await storePdf(['', '']);
+    storePdf(['', '']);
 
     await expect(ingestDocument(job, deps)).rejects.toThrow(
       'no extractable text',
@@ -128,19 +107,15 @@ describe('ingestDocument', () => {
   });
 
   it('fails without retrying when the file is not a readable PDF', async () => {
-    const filePath = join(uploadDir, `${documentId}.pdf`);
-    await writeFile(filePath, '%PDF-1.4 but corrupt');
+    pdfs.set(documentId, new TextEncoder().encode('%PDF-1.4 but corrupt'));
 
-    await expect(
-      ingestDocument(
-        { documentId, userId, filePath, originalName: 'x.pdf' },
-        deps,
-      ),
-    ).rejects.toBeInstanceOf(UnrecoverableError);
+    await expect(ingestDocument(job, deps)).rejects.toBeInstanceOf(
+      UnrecoverableError,
+    );
   });
 
   it('lets embedding errors through so BullMQ retries them', async () => {
-    const job = await storePdf(['Some text.']);
+    storePdf(['Some text.']);
     deps.embed.mockRejectedValue(new Error('429 Too Many Requests'));
 
     const error: unknown = await ingestDocument(job, deps).catch(

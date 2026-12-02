@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
 
 import { formatDocumentText, ingestionJobSchema } from '@chat-w-pdf/shared';
 import { UnrecoverableError } from 'bullmq';
@@ -10,7 +8,8 @@ import type { Embedder } from './embeddings.ts';
 import type { VectorStore } from './vector-store.ts';
 
 export interface IngestDeps {
-  uploadDir: string;
+  /** Reads an uploaded PDF; undefined when it doesn't exist. */
+  readPdf: (documentId: string) => Promise<Uint8Array | undefined>;
   extractPages: (data: Uint8Array) => Promise<string[]>;
   embed: Embedder;
   store: VectorStore;
@@ -36,24 +35,15 @@ export async function ingestDocument(
   }
   const job = parsed.data;
 
-  const filePath = resolve(job.filePath);
-  if (!isInside(deps.uploadDir, filePath)) {
-    throw new UnrecoverableError('Refusing to read a file outside UPLOAD_DIR');
-  }
-
-  let bytes: Buffer;
-  try {
-    bytes = await readFile(filePath);
-  } catch (error) {
-    if (isErrnoException(error) && error.code === 'ENOENT') {
-      throw new UnrecoverableError('Uploaded file no longer exists');
-    }
-    throw error;
+  // Storage errors (network, timeouts) are thrown as they are, so the job is retried.
+  const bytes = await deps.readPdf(job.documentId);
+  if (!bytes) {
+    throw new UnrecoverableError('Uploaded file no longer exists');
   }
 
   let pages: string[];
   try {
-    pages = await deps.extractPages(new Uint8Array(bytes));
+    pages = await deps.extractPages(bytes);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new UnrecoverableError(`Could not read the PDF: ${reason}`);
@@ -87,13 +77,4 @@ export async function ingestDocument(
   );
 
   return { pages: pages.length, chunks: chunks.length };
-}
-
-function isInside(directory: string, filePath: string): boolean {
-  const path = relative(resolve(directory), filePath);
-  return path !== '' && !path.startsWith('..') && !isAbsolute(path);
-}
-
-function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && 'code' in error;
 }

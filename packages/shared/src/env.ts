@@ -1,9 +1,4 @@
-import { resolve } from 'node:path';
-
 import { z } from 'zod';
-
-/** Repository root. This package runs from source, so the path is stable. */
-const repoRoot = resolve(import.meta.dirname, '../../..');
 
 /**
  * Environment variables shared by more than one app. Each app combines the
@@ -39,17 +34,22 @@ export const qdrantEnv = z.object({
 });
 
 /**
- * The API writes uploaded files here and the worker reads them. Relative paths
- * resolve against the repository root, not the working directory, because the
- * API and worker run from different directories but must share this folder.
+ * S3-compatible object storage for uploaded PDFs: the API stores them and the
+ * worker reads them. Locally that is RustFS from docker-compose.yml; in production
+ * any S3-compatible service, such as Cloudflare R2 or AWS S3.
  */
-export const storageEnv = z.object({
-  UPLOAD_DIR: z
-    .string()
-    .min(1)
-    .default('uploads')
-    .transform((dir) => resolve(repoRoot, dir)),
+export const objectStorageEnv = z.object({
+  S3_BUCKET: z.string().min(1),
+  /** Leave unset for AWS S3; set it for any other provider. */
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  /** Address buckets as `endpoint/bucket` instead of `bucket.endpoint`. RustFS needs it. */
+  S3_FORCE_PATH_STYLE: z.stringbool().default(false),
 });
+
+export type ObjectStorageEnv = z.output<typeof objectStorageEnv>;
 
 export class EnvValidationError extends Error {
   override name = 'EnvValidationError';
