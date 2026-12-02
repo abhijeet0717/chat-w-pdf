@@ -1,6 +1,7 @@
 import { chunkPayloadSchema } from '@chat-w-pdf/shared';
 import { QdrantClient } from '@qdrant/js-client-rest';
 
+import type { StoredDocument } from './document-status.ts';
 import type { RetrievedChunk } from './prompt.ts';
 
 export interface ChunkSearch {
@@ -10,7 +11,8 @@ export interface ChunkSearch {
     vector: number[],
     limit: number,
   ) => Promise<RetrievedChunk[]>;
-  count: (documentId: string) => Promise<number>;
+  /** Chunk count and file name of a stored document; undefined when it has no chunks. */
+  describe: (documentId: string) => Promise<StoredDocument | undefined>;
 }
 
 export interface ChunkSearchOptions {
@@ -63,7 +65,7 @@ export function createChunkSearch({
       }));
     },
 
-    async count(documentId) {
+    async describe(documentId) {
       const { count } = await orEmpty(
         client.count(collection, {
           filter: byDocument(documentId),
@@ -71,7 +73,20 @@ export function createChunkSearch({
         }),
         { count: 0 },
       );
-      return count;
+      if (count === 0) {
+        return undefined;
+      }
+      const { points } = await client.scroll(collection, {
+        filter: byDocument(documentId),
+        limit: 1,
+        with_payload: ['documentName'],
+        with_vector: false,
+      });
+      const name = points[0]?.payload?.documentName;
+      return {
+        chunks: count,
+        name: typeof name === 'string' ? name : undefined,
+      };
     },
   };
 }

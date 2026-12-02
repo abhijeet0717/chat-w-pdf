@@ -3,11 +3,11 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { IngestionJob } from '@chat-w-pdf/shared';
+import type { DocumentDetails } from '@chat-w-pdf/shared/api';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 
-import type { DocumentStatus } from '../document-status.ts';
 import { HttpError } from '../http-error.ts';
 
 export interface DocumentsOptions {
@@ -16,7 +16,7 @@ export interface DocumentsOptions {
   enqueueIngestion: (job: IngestionJob) => Promise<void>;
   getDocumentStatus: (
     documentId: string,
-  ) => Promise<DocumentStatus | undefined>;
+  ) => Promise<DocumentDetails | undefined>;
 }
 
 const PDF_SIGNATURE = '%PDF-';

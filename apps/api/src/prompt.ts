@@ -1,15 +1,10 @@
 import type { ChunkPayload } from '@chat-w-pdf/shared';
+import type { ChatTurn } from '@chat-w-pdf/shared/api';
 import type { Content } from '@google/genai';
 
 /** A stored chunk returned by vector search, with its similarity to the question. */
 export interface RetrievedChunk extends ChunkPayload {
   score: number;
-}
-
-/** An earlier message in the conversation, sent back by the client. */
-export interface ChatTurn {
-  role: 'user' | 'assistant';
-  text: string;
 }
 
 export interface AnswerInput {

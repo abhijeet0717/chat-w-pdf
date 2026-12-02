@@ -6,7 +6,7 @@ import type { IngestionJob } from '@chat-w-pdf/shared';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import { createApp, type AppOptions } from './app.ts';
-import type { DocumentStatus } from './document-status.ts';
+import type { DocumentDetails } from '@chat-w-pdf/shared/api';
 import type { AnswerQuestion } from './gemini.ts';
 import type { RetrievedChunk } from './prompt.ts';
 
@@ -16,7 +16,7 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     uploadDir: '',
     enqueueIngestion: vi.fn<(job: IngestionJob) => Promise<void>>(),
     getDocumentStatus:
-      vi.fn<(documentId: string) => Promise<DocumentStatus | undefined>>(),
+      vi.fn<(documentId: string) => Promise<DocumentDetails | undefined>>(),
     retrieveChunks:
       vi.fn<
         (documentId: string, question: string) => Promise<RetrievedChunk[]>
