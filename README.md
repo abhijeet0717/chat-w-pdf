@@ -27,7 +27,7 @@ back to the source pages.
 | Auth             | Clerk                               |
 | API              | Node.js, Express, TypeScript        |
 | Ingestion worker | BullMQ, unpdf (PDF text extraction) |
-| Queue            | Valkey                              |
+| Queue, doc index | Valkey                              |
 | Vector store     | Qdrant                              |
 | LLM / embeddings | Google Gemini                       |
 | Monorepo         | pnpm workspaces                     |
@@ -100,6 +100,7 @@ Only tokens issued to the web app (`CORS_ORIGIN`) are accepted.
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `GET /health`                      | `200` when Valkey and Qdrant are reachable, otherwise `503` naming the failing service                                      |
 | `POST /documents`                  | Upload a PDF as multipart field `file`; returns `202` with a `documentId` and queues it for ingestion                       |
+| `GET /documents`                   | The signed-in user's documents, newest first (up to 100), each with its name, upload time and processing status             |
 | `GET /documents/:documentId`       | File name and processing status: `queued`, `processing`, `ready` (with chunk and page counts) or `failed` (with the reason) |
 | `POST /documents/:documentId/chat` | Ask a question about a `ready` document; streams the answer as server-sent events                                           |
 
@@ -110,6 +111,7 @@ minute, before it expires:
 ```bash
 TOKEN=<paste the token>
 curl -H "Authorization: Bearer $TOKEN" -F "file=@report.pdf" http://localhost:8000/documents
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/documents
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/documents/<documentId>
 curl -N http://localhost:8000/documents/<documentId>/chat \
   -H "Authorization: Bearer $TOKEN" \
@@ -170,7 +172,7 @@ pnpm --filter @chat-w-pdf/web dev
 
 Open <http://localhost:3000> with the API and worker running, and sign in (or create an
 account) through Clerk. Upload a PDF, watch it being processed, then ask questions. Answers stream in, and their page citations open
-the excerpts they were based on.
+the excerpts they were based on. Your earlier documents are listed under the upload area.
 
 The app calls the API at `http://localhost:8000`. To use another address, set
 `NEXT_PUBLIC_API_URL` when starting it, and add the app's address to the API's
@@ -198,7 +200,7 @@ through a pull request. Commit messages follow
 - [x] **Phase 0: Foundation.** Monorepo, TypeScript, linting, formatting, CI
 - [x] **Phase 1: Core pipeline.** Validated config, uploads, chunking, ingestion status, streaming chat
 - [x] **Phase 2: Auth and multi-user.** Verified Clerk sessions, per-user document isolation
-- [ ] **Phase 3: User experience.** Chat UI, page citations, document list, upload progress
+- [x] **Phase 3: User experience.** Chat UI, page citations, document list, upload progress
 - [ ] **Phase 4: Production readiness.** Tests, Dockerfiles, deployment, answer-quality evals
 
 ## License

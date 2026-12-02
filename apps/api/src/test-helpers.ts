@@ -8,6 +8,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import type { DocumentDetails } from '@chat-w-pdf/shared/api';
 
 import { createApp, type AppOptions } from './app.ts';
+import type { DocumentIndex } from './document-index.ts';
 import type { AnswerQuestion } from './gemini.ts';
 import type { RetrievedChunk } from './prompt.ts';
 
@@ -23,6 +24,11 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     uploadDir: '',
     getUserId: vi.fn<(req: unknown) => string | undefined>(),
     enqueueIngestion: vi.fn<(job: IngestionJob) => Promise<void>>(),
+    documentIndex: {
+      add: vi.fn<DocumentIndex['add']>(),
+      remove: vi.fn<DocumentIndex['remove']>(),
+      list: vi.fn<DocumentIndex['list']>(),
+    },
     getDocumentStatus:
       vi.fn<
         (
@@ -46,6 +52,9 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     context.uploadDir = await mkdtemp(join(tmpdir(), 'chat-w-pdf-api-'));
     context.getUserId.mockReset().mockReturnValue(TEST_USER_ID);
     context.enqueueIngestion.mockReset().mockResolvedValue(undefined);
+    context.documentIndex.add.mockReset().mockResolvedValue(undefined);
+    context.documentIndex.remove.mockReset().mockResolvedValue(undefined);
+    context.documentIndex.list.mockReset().mockResolvedValue([]);
     context.getDocumentStatus.mockReset().mockResolvedValue(undefined);
     context.retrieveChunks.mockReset().mockResolvedValue([]);
     context.answerQuestion.mockReset();
@@ -55,6 +64,7 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
       getUserId: context.getUserId,
       maxUploadBytes: 1024 * 1024,
       enqueueIngestion: context.enqueueIngestion,
+      documentIndex: context.documentIndex,
       getDocumentStatus: context.getDocumentStatus,
       retrieveChunks: context.retrieveChunks,
       answerQuestion: context.answerQuestion,

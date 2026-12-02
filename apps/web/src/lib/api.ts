@@ -2,6 +2,7 @@ import type {
   ApiErrorBody,
   ChatEvent,
   ChatRequest,
+  DocumentListResponse,
   DocumentStatusResponse,
   UploadResponse,
 } from '@chat-w-pdf/shared/api';
@@ -60,23 +61,68 @@ async function request(
     throw new ApiRequestError(UNREACHABLE, 0);
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => undefined)) as
-      Partial<ApiErrorBody> | undefined;
-    throw new ApiRequestError(
-      response.status === 413
-        ? 'This file is larger than the upload limit.'
-        : (body?.error ?? `Something went wrong (error ${response.status}).`),
+    throw errorResponse(
       response.status,
+      await response.json().catch(() => undefined),
     );
   }
   return response;
 }
 
-export async function uploadDocument(file: File): Promise<UploadResponse> {
+function errorResponse(status: number, body: unknown): ApiRequestError {
+  const message = (body as Partial<ApiErrorBody> | null | undefined)?.error;
+  return new ApiRequestError(
+    status === 413
+      ? 'This file is larger than the upload limit.'
+      : (message ?? `Something went wrong (error ${status}).`),
+    status,
+  );
+}
+
+/**
+ * Uploads a PDF. Uses XMLHttpRequest rather than fetch, because only it reports
+ * upload progress: `onProgress` receives the fraction sent, from 0 to 1.
+ */
+export async function uploadDocument(
+  file: File,
+  onProgress?: (fraction: number) => void,
+): Promise<UploadResponse> {
+  const token = await sessionToken();
   const form = new FormData();
   form.append('file', file);
-  const response = await request('/documents', { method: 'POST', body: form });
-  return (await response.json()) as UploadResponse;
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_URL}/documents`);
+    xhr.responseType = 'json';
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) {
+        onProgress?.(event.loaded / event.total);
+      }
+    });
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(xhr.response as UploadResponse);
+      } else {
+        reject(errorResponse(xhr.status, xhr.response));
+      }
+    });
+    xhr.addEventListener('error', () => {
+      reject(new ApiRequestError(UNREACHABLE, 0));
+    });
+    xhr.send(form);
+  });
+}
+
+/** The signed-in user's documents, newest first. */
+export async function listDocuments(
+  signal?: AbortSignal,
+): Promise<DocumentListResponse> {
+  const response = await request('/documents', { signal });
+  return (await response.json()) as DocumentListResponse;
 }
 
 export async function getDocument(

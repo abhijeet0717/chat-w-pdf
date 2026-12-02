@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { TEST_USER_ID, useTestApp } from '../test-helpers.ts';
 
@@ -34,6 +34,33 @@ describe('POST /documents', () => {
       filePath,
       originalName: 'Annual Report ✓.pdf',
     });
+  });
+
+  it('adds the upload to its owner’s document list before queueing it', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: Date.parse('2026-12-02T10:00:00Z'),
+    });
+    try {
+      const response = await request(ctx.app)
+        .post('/documents')
+        .attach('file', PDF, { filename: 'Report.pdf' });
+
+      const { documentId } = response.body as { documentId: string };
+      expect(ctx.documentIndex.add).toHaveBeenCalledExactlyOnceWith(
+        TEST_USER_ID,
+        {
+          documentId,
+          name: 'Report.pdf',
+          uploadedAt: Date.parse('2026-12-02T10:00:00Z'),
+        },
+      );
+      expect(ctx.documentIndex.add).toHaveBeenCalledBefore(
+        ctx.enqueueIngestion,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects uploads when signed out, before storing anything', async () => {
@@ -99,6 +126,99 @@ describe('POST /documents', () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual({ error: 'Internal server error.' });
     expect(await readdir(ctx.uploadDir)).toEqual([]);
+    const added = ctx.documentIndex.add.mock.calls[0]?.[1];
+    expect(ctx.documentIndex.remove).toHaveBeenCalledExactlyOnceWith(
+      TEST_USER_ID,
+      added?.documentId,
+    );
+  });
+
+  it('neither stores nor queues the upload when the document list is unavailable', async () => {
+    ctx.documentIndex.add.mockRejectedValue(new Error('valkey down'));
+
+    const response = await request(ctx.app)
+      .post('/documents')
+      .attach('file', PDF, { filename: 'doc.pdf' });
+
+    expect(response.status).toBe(500);
+    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.enqueueIngestion).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /documents', () => {
+  const ctx = useTestApp();
+  const READY = '8f1a563b-2c64-4d6a-9d0e-3b1f2a4c5d6e';
+  const FAILED = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+  const GONE = '9e8d7c6b-5a49-4382-a716-1f0e2d3c4b5a';
+
+  it('lists the user’s documents, newest first, with their status', async () => {
+    ctx.documentIndex.list.mockResolvedValue([
+      {
+        documentId: READY,
+        name: 'Report.pdf',
+        uploadedAt: Date.parse('2026-12-02T10:00:00Z'),
+      },
+      {
+        documentId: FAILED,
+        name: 'scan.pdf',
+        uploadedAt: Date.parse('2026-12-01T09:30:00Z'),
+      },
+    ]);
+    ctx.getDocumentStatus.mockImplementation((documentId) =>
+      Promise.resolve(
+        documentId === READY
+          ? { status: 'ready', chunks: 185, pages: 48, name: 'Report.pdf' }
+          : { status: 'failed', error: 'No text.', name: 'scan.pdf' },
+      ),
+    );
+
+    const response = await request(ctx.app).get('/documents');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      documents: [
+        {
+          documentId: READY,
+          name: 'Report.pdf',
+          uploadedAt: '2026-12-02T10:00:00.000Z',
+          status: 'ready',
+          chunks: 185,
+          pages: 48,
+        },
+        {
+          documentId: FAILED,
+          name: 'scan.pdf',
+          uploadedAt: '2026-12-01T09:30:00.000Z',
+          status: 'failed',
+          error: 'No text.',
+        },
+      ],
+    });
+    expect(ctx.documentIndex.list).toHaveBeenCalledWith(
+      TEST_USER_ID,
+      expect.any(Number),
+    );
+    expect(ctx.getDocumentStatus).toHaveBeenCalledWith(READY, TEST_USER_ID);
+  });
+
+  it('leaves out documents whose job and chunks are both gone', async () => {
+    ctx.documentIndex.list.mockResolvedValue([
+      { documentId: GONE, name: 'old.pdf', uploadedAt: 0 },
+    ]);
+
+    const response = await request(ctx.app).get('/documents');
+
+    expect(response.body).toEqual({ documents: [] });
+  });
+
+  it('returns 401 when signed out', async () => {
+    ctx.getUserId.mockReturnValue(undefined);
+
+    const response = await request(ctx.app).get('/documents');
+
+    expect(response.status).toBe(401);
+    expect(ctx.documentIndex.list).not.toHaveBeenCalled();
   });
 });
 

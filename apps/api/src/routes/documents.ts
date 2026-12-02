@@ -3,24 +3,34 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { IngestionJob } from '@chat-w-pdf/shared';
-import type { DocumentDetails } from '@chat-w-pdf/shared/api';
+import type {
+  DocumentDetails,
+  DocumentListResponse,
+  DocumentSummary,
+} from '@chat-w-pdf/shared/api';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 
 import { signedInUserId } from '../auth.ts';
+import type { DocumentIndex } from '../document-index.ts';
 import { HttpError } from '../http-error.ts';
 
 export interface DocumentsOptions {
   uploadDir: string;
   maxUploadBytes: number;
   enqueueIngestion: (job: IngestionJob) => Promise<void>;
+  /** Each user's uploads, for the document list. */
+  documentIndex: DocumentIndex;
   /** Undefined when the document doesn't exist or belongs to another user. */
   getDocumentStatus: (
     documentId: string,
     userId: string,
   ) => Promise<DocumentDetails | undefined>;
 }
+
+/** Documents returned by `GET /documents`, newest first. */
+export const LISTED_DOCUMENTS = 100;
 
 const PDF_SIGNATURE = '%PDF-';
 /** The PDF spec allows the signature anywhere in the first 1024 bytes. */
@@ -39,6 +49,7 @@ export function documentsRouter({
   uploadDir,
   maxUploadBytes,
   enqueueIngestion,
+  documentIndex,
   getDocumentStatus,
 }: DocumentsOptions): Router {
   const router = Router();
@@ -60,22 +71,61 @@ export function documentsRouter({
 
     // Store under a generated name; the user's file name never touches the file system.
     const documentId = randomUUID();
+    const userId = signedInUserId(res);
     const filePath = join(uploadDir, `${documentId}.pdf`);
     await writeFile(filePath, file.buffer, { flag: 'wx' });
 
+    // Listed before it is queued, so a document is never processed without a record.
     try {
+      await documentIndex.add(userId, {
+        documentId,
+        name: file.originalname,
+        uploadedAt: Date.now(),
+      });
       await enqueueIngestion({
         documentId,
-        userId: signedInUserId(res),
+        userId,
         filePath,
         originalName: file.originalname,
       });
     } catch (error) {
-      await rm(filePath, { force: true });
+      await Promise.allSettled([
+        rm(filePath, { force: true }),
+        documentIndex.remove(userId, documentId),
+      ]);
       throw error;
     }
 
     res.status(202).json({ documentId, status: 'queued' });
+  });
+
+  router.get('/documents', async (_req, res) => {
+    const userId = signedInUserId(res);
+    const records = await documentIndex.list(userId, LISTED_DOCUMENTS);
+    const documents = await Promise.all(
+      records.map(
+        async ({
+          documentId,
+          name,
+          uploadedAt,
+        }): Promise<DocumentSummary | undefined> => {
+          const details = await getDocumentStatus(documentId, userId);
+          // Without a job or stored chunks there is nothing left to open.
+          return details
+            ? {
+                ...details,
+                documentId,
+                name,
+                uploadedAt: new Date(uploadedAt).toISOString(),
+              }
+            : undefined;
+        },
+      ),
+    );
+    const body: DocumentListResponse = {
+      documents: documents.filter((document) => document !== undefined),
+    };
+    res.json(body);
   });
 
   router.get('/documents/:documentId', async (req, res) => {
