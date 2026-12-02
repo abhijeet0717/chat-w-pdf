@@ -18,6 +18,7 @@ describe('GET /health', () => {
       expect(response.status).toBe(200);
       expect(response.body).toEqual({
         status: 'ok',
+        version: 'test',
         services: { valkey: 'up', qdrant: 'up' },
       });
     });
@@ -37,6 +38,7 @@ describe('GET /health', () => {
       expect(response.status).toBe(503);
       expect(response.body).toEqual({
         status: 'degraded',
+        version: 'test',
         services: { valkey: 'down', qdrant: 'down' },
       });
     });

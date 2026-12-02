@@ -75,6 +75,7 @@ const pdfs = createPdfStore(env);
 
 const app = createApp({
   corsOrigin: env.CORS_ORIGIN,
+  version: env.APP_VERSION,
   verifySession: clerkMiddleware({
     publishableKey: env.CLERK_PUBLISHABLE_KEY,
     secretKey: env.CLERK_SECRET_KEY,
@@ -127,7 +128,9 @@ const app = createApp({
 });
 
 const server = app.listen(env.API_PORT, () => {
-  console.log(`API listening on http://localhost:${env.API_PORT}`);
+  console.log(
+    `API listening on http://localhost:${env.API_PORT} (version ${env.APP_VERSION})`,
+  );
 });
 
 async function shutdown(): Promise<void> {
