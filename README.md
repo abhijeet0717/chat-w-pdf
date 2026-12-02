@@ -54,11 +54,17 @@ Requirements: Node.js 24+, pnpm (via Corepack) and Docker.
    pnpm install
    ```
 
-2. Create your local config and add your Gemini API key. `.env` is gitignored.
+2. Create your local config. `.env` is gitignored.
 
    ```bash
    cp .env.example .env
    ```
+
+   Then fill in:
+   - `GEMINI_API_KEY` from <https://aistudio.google.com/apikey>.
+   - `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`: create an application at
+     <https://dashboard.clerk.com> (the free plan is enough) and copy both keys from
+     **Configure → API keys**. The API and the web app read the same two keys.
 
 3. Start Valkey and Qdrant. Both listen on `localhost` only, and `--wait` returns once they are healthy.
 
@@ -82,7 +88,13 @@ pnpm --filter @chat-w-pdf/api dev
 
 Runs on <http://localhost:8000> and restarts on file changes. Configuration comes from the
 root `.env`; the API exits with a list of problems if any value is invalid. Requires
-`GEMINI_API_KEY`, because questions are embedded and answered with Gemini.
+`GEMINI_API_KEY`, because questions are embedded and answered with Gemini, and the two
+Clerk keys.
+
+Every `/documents` endpoint requires a signed-in user: send the Clerk session token as
+`Authorization: Bearer <token>`, otherwise the response is `401`. Each document belongs
+to the user who uploaded it, and other users get `404` for it, as if it didn't exist.
+Only tokens issued to the web app (`CORS_ORIGIN`) are accepted.
 
 | Endpoint                           | Description                                                                                                                 |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -91,10 +103,16 @@ root `.env`; the API exits with a list of problems if any value is invalid. Requ
 | `GET /documents/:documentId`       | File name and processing status: `queued`, `processing`, `ready` (with chunk and page counts) or `failed` (with the reason) |
 | `POST /documents/:documentId/chat` | Ask a question about a `ready` document; streams the answer as server-sent events                                           |
 
+To call the API with curl, sign in to the web app, run
+`await Clerk.session.getToken()` in the browser console and use the result within a
+minute, before it expires:
+
 ```bash
-curl -F "file=@report.pdf" http://localhost:8000/documents
-curl http://localhost:8000/documents/<documentId>
+TOKEN=<paste the token>
+curl -H "Authorization: Bearer $TOKEN" -F "file=@report.pdf" http://localhost:8000/documents
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/documents/<documentId>
 curl -N http://localhost:8000/documents/<documentId>/chat \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"question": "What are the main findings?"}'
 ```
@@ -125,8 +143,8 @@ context. The response is a stream of events:
 | `done`    | `{}`, the answer is complete                                                                      |
 | `error`   | `{ "error": "…" }`, the answer failed part-way                                                    |
 
-Errors before the stream starts are regular JSON responses: `400` invalid request, `404`
-unknown or unprocessed document, `429` Gemini rate limit, `503` Gemini overloaded (after
+Errors before the stream starts are regular JSON responses: `400` invalid request, `401`
+not signed in, `404` unknown or unprocessed document, `429` Gemini rate limit, `503` Gemini overloaded (after
 two quick retries), `504` Gemini stopped responding (no answer within 30 seconds), `502`
 other Gemini errors such as an invalid key or model.
 
@@ -150,13 +168,14 @@ Scanned PDFs without a text layer are not supported yet.
 pnpm --filter @chat-w-pdf/web dev
 ```
 
-Open <http://localhost:3000> with the API and worker running. Upload a PDF, watch it
-being processed, then ask questions. Answers stream in, and their page citations open
+Open <http://localhost:3000> with the API and worker running, and sign in (or create an
+account) through Clerk. Upload a PDF, watch it being processed, then ask questions. Answers stream in, and their page citations open
 the excerpts they were based on.
 
 The app calls the API at `http://localhost:8000`. To use another address, set
 `NEXT_PUBLIC_API_URL` when starting it, and add the app's address to the API's
-`CORS_ORIGIN`. The conversation is kept in the browser tab only, so reloading the page
+`CORS_ORIGIN`. The Clerk keys come from the root `.env`; nothing else in it is read by
+the web app. The conversation is kept in the browser tab only, so reloading the page
 starts a new one.
 
 ## Development
@@ -176,9 +195,9 @@ through a pull request. Commit messages follow
 
 ## Roadmap
 
-- [ ] **Phase 0: Foundation.** Monorepo, TypeScript, linting, formatting, CI
-- [ ] **Phase 1: Core pipeline.** Validated config, uploads, chunking, ingestion status, streaming chat
-- [ ] **Phase 2: Auth and multi-user.** Verified Clerk sessions, per-user document isolation
+- [x] **Phase 0: Foundation.** Monorepo, TypeScript, linting, formatting, CI
+- [x] **Phase 1: Core pipeline.** Validated config, uploads, chunking, ingestion status, streaming chat
+- [x] **Phase 2: Auth and multi-user.** Verified Clerk sessions, per-user document isolation
 - [ ] **Phase 3: User experience.** Chat UI, page citations, document list, upload progress
 - [ ] **Phase 4: Production readiness.** Tests, Dockerfiles, deployment, answer-quality evals
 
