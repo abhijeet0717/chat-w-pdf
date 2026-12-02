@@ -86,6 +86,10 @@ const app = createApp({
   uploadDir: env.UPLOAD_DIR,
   maxUploadBytes: env.MAX_UPLOAD_MB * 1024 * 1024,
   documentIndex: createDocumentIndex(redis),
+  deleteChunks: chunks.deleteDocument,
+  // remove() returns 0 when a worker has locked the job, and 1 otherwise, including
+  // when there is no job (already removed).
+  removeJob: async (documentId) => (await queue.remove(documentId)) === 1,
   enqueueIngestion: async (job: IngestionJob) => {
     await queue.add('ingest', job, {
       jobId: job.documentId,

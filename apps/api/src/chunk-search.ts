@@ -17,6 +17,8 @@ export interface ChunkSearch {
     documentId: string,
     userId: string,
   ) => Promise<StoredDocument | undefined>;
+  /** Deletes every chunk of a user's document. */
+  deleteDocument: (documentId: string, userId: string) => Promise<void>;
 }
 
 export interface ChunkSearchOptions {
@@ -95,6 +97,16 @@ export function createChunkSearch({
         chunks: count,
         name: typeof name === 'string' ? name : undefined,
       };
+    },
+
+    async deleteDocument(documentId, userId) {
+      await orEmpty(
+        client.delete(collection, {
+          wait: true,
+          filter: byDocument(documentId, userId),
+        }),
+        undefined,
+      );
     },
   };
 }

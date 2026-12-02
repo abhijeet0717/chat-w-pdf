@@ -22,6 +22,10 @@ export interface DocumentsOptions {
   enqueueIngestion: (job: IngestionJob) => Promise<void>;
   /** Each user's uploads, for the document list. */
   documentIndex: DocumentIndex;
+  /** Deletes the stored chunks of a user's document. */
+  deleteChunks: (documentId: string, userId: string) => Promise<void>;
+  /** Removes a finished ingestion job; false when a worker holds it. */
+  removeJob: (documentId: string) => Promise<boolean>;
   /** Undefined when the document doesn't exist or belongs to another user. */
   getDocumentStatus: (
     documentId: string,
@@ -50,8 +54,13 @@ export function documentsRouter({
   maxUploadBytes,
   enqueueIngestion,
   documentIndex,
+  deleteChunks,
+  removeJob,
   getDocumentStatus,
 }: DocumentsOptions): Router {
+  const filePathOf = (documentId: string) =>
+    join(uploadDir, `${documentId}.pdf`);
+
   const router = Router();
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -72,7 +81,7 @@ export function documentsRouter({
     // Store under a generated name; the user's file name never touches the file system.
     const documentId = randomUUID();
     const userId = signedInUserId(res);
-    const filePath = join(uploadDir, `${documentId}.pdf`);
+    const filePath = filePathOf(documentId);
     await writeFile(filePath, file.buffer, { flag: 'wx' });
 
     // Listed before it is queued, so a document is never processed without a record.
@@ -136,6 +145,37 @@ export function documentsRouter({
       throw new HttpError(404, 'Document not found.');
     }
     res.json({ documentId, ...status });
+  });
+
+  /**
+   * Deletes a document with everything stored for it: ingestion job, the PDF, its
+   * place in the document list and its chunks. Each step is safe to repeat. The
+   * chunks go last because, once the job is gone, they are what proves the document
+   * exists, so a request that failed part-way can simply be sent again.
+   */
+  router.delete('/documents/:documentId', async (req, res) => {
+    const documentId = parseDocumentId(req.params.documentId);
+    const userId = signedInUserId(res);
+    const details = await getDocumentStatus(documentId, userId);
+    if (!details) {
+      throw new HttpError(404, 'Document not found.');
+    }
+    const stillProcessing = new HttpError(
+      409,
+      'This document is still being processed. Delete it once it’s ready.',
+    );
+    // Deleting now would race the worker, which could store chunks afterwards.
+    if (details.status === 'queued' || details.status === 'processing') {
+      throw stillProcessing;
+    }
+
+    if (!(await removeJob(documentId))) {
+      throw stillProcessing;
+    }
+    await rm(filePathOf(documentId), { force: true });
+    await documentIndex.remove(userId, documentId);
+    await deleteChunks(documentId, userId);
+    res.status(204).end();
   });
 
   return router;
