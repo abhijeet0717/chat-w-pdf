@@ -1,12 +1,17 @@
+import { Show, SignInButton, UserButton } from '@clerk/nextjs';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 const button =
-  'inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-control px-4 text-sm font-medium transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40';
+  'inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-sm font-medium transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40';
+const primary = 'bg-ink text-paper hover:bg-ink-soft';
+const secondary = 'border border-line-strong bg-surface text-ink hover:bg-tint';
 
 export const buttonStyles = {
-  primary: `${button} bg-ink text-paper hover:bg-ink-soft`,
-  secondary: `${button} border border-line-strong bg-surface text-ink hover:bg-tint`,
+  primary: `${button} h-10 px-4 ${primary}`,
+  secondary: `${button} h-10 px-4 ${secondary}`,
+  /** Smaller, for the 56px header bar. */
+  headerSecondary: `${button} h-9 px-3 ${secondary}`,
 };
 
 /** Product name with the highlighter mark that runs through the interface. */
@@ -24,12 +29,45 @@ export function Wordmark() {
   );
 }
 
-export function SiteHeader({ children }: { children?: ReactNode }) {
+/** Opens Clerk's sign-in dialog, which also offers to create an account. */
+export function SignInAction({ className }: { className: string }) {
+  return (
+    <SignInButton mode="modal">
+      <button type="button" className={className}>
+        Sign in
+      </button>
+    </SignInButton>
+  );
+}
+
+/**
+ * The top bar. `children` sits after the wordmark and may grow; `actions` sit at
+ * the right, before the account menu.
+ */
+export function SiteHeader({
+  children,
+  actions,
+}: {
+  children?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-paper">
       <div className="flex h-14 items-center gap-4 px-4 sm:px-6">
         <Wordmark />
         {children}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {actions}
+          <Show
+            when="signed-in"
+            fallback={<SignInAction className={buttonStyles.headerSecondary} />}
+          >
+            {/* Fixed size, so the header doesn't shift while the avatar loads. */}
+            <div className="flex size-8 items-center justify-center">
+              <UserButton />
+            </div>
+          </Show>
+        </div>
       </div>
     </header>
   );

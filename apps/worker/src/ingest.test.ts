@@ -12,6 +12,7 @@ import { makePdf } from './test-helpers.ts';
 import type { VectorStore } from './vector-store.ts';
 
 const documentId = '7f9c2b1e-4a3d-4c8e-9b6f-1d2e3f4a5b6c';
+const userId = 'user_owner';
 
 describe('ingestDocument', () => {
   let uploadDir: string;
@@ -45,7 +46,7 @@ describe('ingestDocument', () => {
   async function storePdf(pages: string[]) {
     const filePath = join(uploadDir, `${documentId}.pdf`);
     await writeFile(filePath, makePdf(pages));
-    return { documentId, filePath, originalName: 'Handbook.pdf' };
+    return { documentId, userId, filePath, originalName: 'Handbook.pdf' };
   }
 
   it('extracts, chunks, embeds and stores a document with page numbers', async () => {
@@ -67,6 +68,7 @@ describe('ingestDocument', () => {
     expect(points?.map((point) => point.payload)).toEqual([
       {
         documentId,
+        userId,
         documentName: 'Handbook.pdf',
         page: 1,
         chunkIndex: 0,
@@ -74,6 +76,7 @@ describe('ingestDocument', () => {
       },
       {
         documentId,
+        userId,
         documentName: 'Handbook.pdf',
         page: 3,
         chunkIndex: 1,
@@ -90,7 +93,12 @@ describe('ingestDocument', () => {
   });
 
   it('refuses to read files outside UPLOAD_DIR', async () => {
-    const job = { documentId, filePath: '/etc/passwd', originalName: 'x.pdf' };
+    const job = {
+      documentId,
+      userId,
+      filePath: '/etc/passwd',
+      originalName: 'x.pdf',
+    };
 
     await expect(ingestDocument(job, deps)).rejects.toThrow(
       'outside UPLOAD_DIR',
@@ -100,6 +108,7 @@ describe('ingestDocument', () => {
   it('fails without retrying when the file is missing', async () => {
     const job = {
       documentId,
+      userId,
       filePath: join(uploadDir, 'gone.pdf'),
       originalName: 'x.pdf',
     };
@@ -123,7 +132,10 @@ describe('ingestDocument', () => {
     await writeFile(filePath, '%PDF-1.4 but corrupt');
 
     await expect(
-      ingestDocument({ documentId, filePath, originalName: 'x.pdf' }, deps),
+      ingestDocument(
+        { documentId, userId, filePath, originalName: 'x.pdf' },
+        deps,
+      ),
     ).rejects.toBeInstanceOf(UnrecoverableError);
   });
 

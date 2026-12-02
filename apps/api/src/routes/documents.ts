@@ -8,14 +8,17 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 
+import { signedInUserId } from '../auth.ts';
 import { HttpError } from '../http-error.ts';
 
 export interface DocumentsOptions {
   uploadDir: string;
   maxUploadBytes: number;
   enqueueIngestion: (job: IngestionJob) => Promise<void>;
+  /** Undefined when the document doesn't exist or belongs to another user. */
   getDocumentStatus: (
     documentId: string,
+    userId: string,
   ) => Promise<DocumentDetails | undefined>;
 }
 
@@ -63,6 +66,7 @@ export function documentsRouter({
     try {
       await enqueueIngestion({
         documentId,
+        userId: signedInUserId(res),
         filePath,
         originalName: file.originalname,
       });
@@ -76,7 +80,8 @@ export function documentsRouter({
 
   router.get('/documents/:documentId', async (req, res) => {
     const documentId = parseDocumentId(req.params.documentId);
-    const status = await getDocumentStatus(documentId);
+    // Someone else's document is reported as missing, so ids reveal nothing.
+    const status = await getDocumentStatus(documentId, signedInUserId(res));
     if (!status) {
       throw new HttpError(404, 'Document not found.');
     }

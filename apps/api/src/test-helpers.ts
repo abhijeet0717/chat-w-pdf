@@ -5,21 +5,38 @@ import { join } from 'node:path';
 import type { IngestionJob } from '@chat-w-pdf/shared';
 import { afterEach, beforeEach, vi } from 'vitest';
 
-import { createApp, type AppOptions } from './app.ts';
 import type { DocumentDetails } from '@chat-w-pdf/shared/api';
+
+import { createApp, type AppOptions } from './app.ts';
 import type { AnswerQuestion } from './gemini.ts';
 import type { RetrievedChunk } from './prompt.ts';
 
-/** Creates an app backed by a temporary upload directory and stubbed services. */
+/** The user every test request is signed in as, unless a test signs out. */
+export const TEST_USER_ID = 'user_owner';
+
+/**
+ * Creates an app backed by a temporary upload directory and stubbed services. Requests
+ * are signed in as TEST_USER_ID; make `getUserId` return undefined to sign out.
+ */
 export function useTestApp(overrides: Partial<AppOptions> = {}) {
   const context = {
     uploadDir: '',
+    getUserId: vi.fn<(req: unknown) => string | undefined>(),
     enqueueIngestion: vi.fn<(job: IngestionJob) => Promise<void>>(),
     getDocumentStatus:
-      vi.fn<(documentId: string) => Promise<DocumentDetails | undefined>>(),
+      vi.fn<
+        (
+          documentId: string,
+          userId: string,
+        ) => Promise<DocumentDetails | undefined>
+      >(),
     retrieveChunks:
       vi.fn<
-        (documentId: string, question: string) => Promise<RetrievedChunk[]>
+        (
+          documentId: string,
+          userId: string,
+          question: string,
+        ) => Promise<RetrievedChunk[]>
       >(),
     answerQuestion: vi.fn<AnswerQuestion>(),
     app: undefined as unknown as ReturnType<typeof createApp>,
@@ -27,6 +44,7 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
 
   beforeEach(async () => {
     context.uploadDir = await mkdtemp(join(tmpdir(), 'chat-w-pdf-api-'));
+    context.getUserId.mockReset().mockReturnValue(TEST_USER_ID);
     context.enqueueIngestion.mockReset().mockResolvedValue(undefined);
     context.getDocumentStatus.mockReset().mockResolvedValue(undefined);
     context.retrieveChunks.mockReset().mockResolvedValue([]);
@@ -34,6 +52,7 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     context.app = createApp({
       corsOrigin: 'http://localhost:3000',
       uploadDir: context.uploadDir,
+      getUserId: context.getUserId,
       maxUploadBytes: 1024 * 1024,
       enqueueIngestion: context.enqueueIngestion,
       getDocumentStatus: context.getDocumentStatus,

@@ -8,6 +8,8 @@ import { z } from 'zod';
 /** Payload stored with every chunk vector in Qdrant. */
 export const chunkPayloadSchema = z.object({
   documentId: z.uuid(),
+  /** Clerk id of the document's owner. Every search filters on it. */
+  userId: z.string().min(1),
   /** File name as uploaded, for display only. */
   documentName: z.string(),
   /** 1-based page number. */

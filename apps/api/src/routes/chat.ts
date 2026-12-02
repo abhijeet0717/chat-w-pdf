@@ -3,14 +3,19 @@ import express, { Router, type Response } from 'express';
 import { z } from 'zod';
 
 import type { AnswerQuestion } from '../gemini.ts';
+import { signedInUserId } from '../auth.ts';
 import { HttpError, toHttpError } from '../http-error.ts';
 import type { RetrievedChunk } from '../prompt.ts';
 import { parseDocumentId } from './documents.ts';
 
 export interface ChatOptions {
-  /** Finds the chunks of a document most relevant to the question. */
+  /**
+   * Finds the chunks of a document most relevant to the question. Finds nothing when
+   * the document belongs to another user.
+   */
   retrieveChunks: (
     documentId: string,
+    userId: string,
     question: string,
   ) => Promise<RetrievedChunk[]>;
   answerQuestion: AnswerQuestion;
@@ -72,7 +77,11 @@ export function chatRouter({
         controller.abort();
       });
 
-      const chunks = await retrieveChunks(documentId, question);
+      const chunks = await retrieveChunks(
+        documentId,
+        signedInUserId(res),
+        question,
+      );
       if (chunks.length === 0) {
         throw new HttpError(
           404,

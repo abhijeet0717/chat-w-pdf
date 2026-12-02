@@ -5,6 +5,7 @@ import type {
   DocumentStatusResponse,
   UploadResponse,
 } from '@chat-w-pdf/shared/api';
+import { getToken } from '@clerk/nextjs';
 
 import { readEvents } from './sse.ts';
 
@@ -27,10 +28,31 @@ export class ApiRequestError extends Error {
 const UNREACHABLE =
   'Can’t reach the server. Check that the API is running, then try again.';
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
+/** The signed-in user's session token, which the API requires on every request. */
+async function sessionToken(): Promise<string | null> {
+  try {
+    // Clerk keeps the short-lived token fresh and caches it between calls.
+    return await getToken();
+  } catch {
+    throw new ApiRequestError(
+      'Can’t reach the sign-in service. Check your connection, then try again.',
+      0,
+    );
+  }
+}
+
+async function request(
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = await sessionToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, init);
+    response = await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw error;
