@@ -27,3 +27,31 @@ jobs:
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+
+  image:
+    name: Docker image (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [api, worker]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-args: APP=${{ matrix.app }}
+          tags: chat-w-pdf-${{ matrix.app }}:ci
+          load: true
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+      # The app imports every module before validating its configuration, so exiting
+      # with "Invalid environment variables" proves the image has all it needs to run.
+      - name: Smoke test
+        run: |
+          if output=$(docker run --rm chat-w-pdf-${{ matrix.app }}:ci 2>&1); then
+            echo "Expected the app to exit without configuration."
+            exit 1
+          fi
+          echo "$output"
+          grep -q 'Invalid environment variables' <<<"$output"
