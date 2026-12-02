@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@chat-w-pdf/shared": "workspace:*",
+    "@clerk/express": "^2.1.100",
     "@google/genai": "^3.6.1",
     "@qdrant/js-client-rest": "^1.20.0",
     "bullmq": "^6.7.10",
