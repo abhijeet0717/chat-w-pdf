@@ -6,6 +6,7 @@ import {
   loadEnv,
   type IngestionJob,
 } from '@chat-w-pdf/shared';
+import { clerkMiddleware, getAuth } from '@clerk/express';
 import { GoogleGenAI } from '@google/genai';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
@@ -74,6 +75,13 @@ const chunks = createChunkSearch({
 
 const app = createApp({
   corsOrigin: env.CORS_ORIGIN,
+  verifySession: clerkMiddleware({
+    publishableKey: env.CLERK_PUBLISHABLE_KEY,
+    secretKey: env.CLERK_SECRET_KEY,
+    // Only accept session tokens issued to the web app.
+    authorizedParties: [env.CORS_ORIGIN],
+  }),
+  getUserId: (req) => getAuth(req).userId,
   uploadDir: env.UPLOAD_DIR,
   maxUploadBytes: env.MAX_UPLOAD_MB * 1024 * 1024,
   enqueueIngestion: async (job: IngestionJob) => {
@@ -89,8 +97,13 @@ const app = createApp({
     getJob: (documentId) => queue.getJob(documentId),
     findStoredDocument: chunks.describe,
   }),
-  retrieveChunks: async (documentId, question) =>
-    chunks.search(documentId, await embedQuestion(question), CHUNKS_PER_ANSWER),
+  retrieveChunks: async (documentId, userId, question) =>
+    chunks.search(
+      documentId,
+      userId,
+      await embedQuestion(question),
+      CHUNKS_PER_ANSWER,
+    ),
   answerQuestion: createGeminiAnswerer(ai, { model: env.GEMINI_CHAT_MODEL }),
   log: (message) => {
     console.log(message);

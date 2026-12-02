@@ -12,6 +12,7 @@ const chunk = (
   text: string,
 ): RetrievedChunk => ({
   documentId: '8f1a563b-2c64-4d6a-9d0e-3b1f2a4c5d6e',
+  userId: 'user_owner',
   documentName: 'Report.pdf',
   page,
   chunkIndex,

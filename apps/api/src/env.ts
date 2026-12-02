@@ -11,6 +11,9 @@ export const apiEnv = z.object({
   ...valkeyEnv.shape,
   ...qdrantEnv.shape,
   ...storageEnv.shape,
+  /** Clerk keys from the dashboard (Configure → API keys). The web app reads them too. */
+  CLERK_PUBLISHABLE_KEY: z.string().startsWith('pk_'),
+  CLERK_SECRET_KEY: z.string().startsWith('sk_'),
   /** Model that writes answers. Changing it needs no re-ingestion. */
   GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-3.8-flash'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(8000),

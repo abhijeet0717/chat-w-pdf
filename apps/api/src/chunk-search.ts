@@ -5,14 +5,18 @@ import type { StoredDocument } from './document-status.ts';
 import type { RetrievedChunk } from './prompt.ts';
 
 export interface ChunkSearch {
-  /** The chunks of one document most similar to `vector`, best match first. */
+  /** The chunks of one user's document most similar to `vector`, best match first. */
   search: (
     documentId: string,
+    userId: string,
     vector: number[],
     limit: number,
   ) => Promise<RetrievedChunk[]>;
-  /** Chunk count and file name of a stored document; undefined when it has no chunks. */
-  describe: (documentId: string) => Promise<StoredDocument | undefined>;
+  /** Chunk count and file name of a user's document; undefined when it has no chunks. */
+  describe: (
+    documentId: string,
+    userId: string,
+  ) => Promise<StoredDocument | undefined>;
 }
 
 export interface ChunkSearchOptions {
@@ -31,8 +35,12 @@ export function createChunkSearch({
   collection,
 }: ChunkSearchOptions): ChunkSearch {
   const client = new QdrantClient({ url, ...(apiKey ? { apiKey } : {}) });
-  const byDocument = (documentId: string) => ({
-    must: [{ key: 'documentId', match: { value: documentId } }],
+  // Filtering on the owner too means another user's document id finds nothing.
+  const byDocument = (documentId: string, userId: string) => ({
+    must: [
+      { key: 'documentId', match: { value: documentId } },
+      { key: 'userId', match: { value: userId } },
+    ],
   });
 
   /** Treats a missing collection as empty and rethrows every other error. */
@@ -49,11 +57,11 @@ export function createChunkSearch({
   }
 
   return {
-    async search(documentId, vector, limit) {
+    async search(documentId, userId, vector, limit) {
       const { points } = await orEmpty(
         client.query(collection, {
           query: vector,
-          filter: byDocument(documentId),
+          filter: byDocument(documentId, userId),
           limit,
           with_payload: true,
         }),
@@ -65,10 +73,10 @@ export function createChunkSearch({
       }));
     },
 
-    async describe(documentId) {
+    async describe(documentId, userId) {
       const { count } = await orEmpty(
         client.count(collection, {
-          filter: byDocument(documentId),
+          filter: byDocument(documentId, userId),
           exact: true,
         }),
         { count: 0 },
@@ -77,7 +85,7 @@ export function createChunkSearch({
         return undefined;
       }
       const { points } = await client.scroll(collection, {
-        filter: byDocument(documentId),
+        filter: byDocument(documentId, userId),
         limit: 1,
         with_payload: ['documentName'],
         with_vector: false,

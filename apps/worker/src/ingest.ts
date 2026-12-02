@@ -77,6 +77,7 @@ export async function ingestDocument(
       vector: vectors[i] ?? [],
       payload: {
         documentId: job.documentId,
+        userId: job.userId,
         documentName: job.originalName,
         page: chunk.page,
         chunkIndex: chunk.index,

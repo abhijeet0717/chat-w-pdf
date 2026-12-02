@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
-import { useTestApp } from '../test-helpers.ts';
+import { TEST_USER_ID, useTestApp } from '../test-helpers.ts';
 
 const PDF = Buffer.from('%PDF-1.7\n%minimal test document\n%%EOF\n');
 
@@ -30,9 +30,23 @@ describe('POST /documents', () => {
     expect(await readFile(filePath)).toEqual(PDF);
     expect(ctx.enqueueIngestion).toHaveBeenCalledExactlyOnceWith({
       documentId,
+      userId: TEST_USER_ID,
       filePath,
       originalName: 'Annual Report ✓.pdf',
     });
+  });
+
+  it('rejects uploads when signed out, before storing anything', async () => {
+    ctx.getUserId.mockReturnValue(undefined);
+
+    const response = await request(ctx.app)
+      .post('/documents')
+      .attach('file', PDF, { filename: 'doc.pdf' });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({ error: 'Sign in to continue.' });
+    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.enqueueIngestion).not.toHaveBeenCalled();
   });
 
   it('rejects a request without a file', async () => {
@@ -110,7 +124,16 @@ describe('GET /documents/:documentId', () => {
       chunks: 185,
       name: 'Report.pdf',
     });
-    expect(ctx.getDocumentStatus).toHaveBeenCalledWith(ID);
+    expect(ctx.getDocumentStatus).toHaveBeenCalledWith(ID, TEST_USER_ID);
+  });
+
+  it('returns 401 when signed out', async () => {
+    ctx.getUserId.mockReturnValue(undefined);
+
+    const response = await request(ctx.app).get(`/documents/${ID}`);
+
+    expect(response.status).toBe(401);
+    expect(ctx.getDocumentStatus).not.toHaveBeenCalled();
   });
 
   it('returns 404 for an unknown document', async () => {

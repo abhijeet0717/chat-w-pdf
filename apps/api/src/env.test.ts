@@ -6,9 +6,15 @@ import { describe, expect, it } from 'vitest';
 
 import { apiEnv } from './env.ts';
 
+const REQUIRED = {
+  GEMINI_API_KEY: 'key',
+  CLERK_PUBLISHABLE_KEY: 'pk_test_example',
+  CLERK_SECRET_KEY: 'sk_test_example',
+};
+
 describe('apiEnv', () => {
   it('applies defaults and parses numbers', () => {
-    const env = loadEnv(apiEnv, { GEMINI_API_KEY: 'key', API_PORT: '9000' });
+    const env = loadEnv(apiEnv, { ...REQUIRED, API_PORT: '9000' });
 
     expect(env.API_PORT).toBe(9000);
     expect(env.MAX_UPLOAD_MB).toBe(20);
@@ -18,6 +24,21 @@ describe('apiEnv', () => {
 
   it('requires a Gemini API key to embed questions and write answers', () => {
     expect(() => loadEnv(apiEnv, {})).toThrow('GEMINI_API_KEY');
+  });
+
+  it('requires Clerk keys to verify sessions', () => {
+    expect(() => loadEnv(apiEnv, { GEMINI_API_KEY: 'key' })).toThrow(
+      /CLERK_PUBLISHABLE_KEY[\s\S]*CLERK_SECRET_KEY/,
+    );
+  });
+
+  it('rejects a secret key in place of the publishable key', () => {
+    expect(() =>
+      loadEnv(apiEnv, {
+        ...REQUIRED,
+        CLERK_PUBLISHABLE_KEY: 'sk_test_example',
+      }),
+    ).toThrow('CLERK_PUBLISHABLE_KEY');
   });
 
   it('is fully documented in .env.example', () => {

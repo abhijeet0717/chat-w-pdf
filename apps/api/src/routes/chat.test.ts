@@ -10,6 +10,7 @@ const ID = '8f1a563b-2c64-4d6a-9d0e-3b1f2a4c5d6e';
 
 const CHUNK: RetrievedChunk = {
   documentId: ID,
+  userId: 'user_owner',
   documentName: 'Report.pdf',
   page: 3,
   chunkIndex: 7,
@@ -75,6 +76,7 @@ describe('POST /documents/:documentId/chat', () => {
     ]);
     expect(ctx.retrieveChunks).toHaveBeenCalledWith(
       ID,
+      'user_owner',
       'How did revenue change?',
     );
   });
@@ -116,6 +118,15 @@ describe('POST /documents/:documentId/chat', () => {
       .send('{"question":');
 
     expect(response.status).toBe(400);
+  });
+
+  it('returns 401 when signed out', async () => {
+    ctx.getUserId.mockReturnValue(undefined);
+
+    const response = await chat({ question: 'Q?' });
+
+    expect(response.status).toBe(401);
+    expect(ctx.retrieveChunks).not.toHaveBeenCalled();
   });
 
   it('returns 404 for an id that is not a UUID', async () => {
