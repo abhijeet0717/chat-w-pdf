@@ -29,6 +29,19 @@ export type DocumentDetails = DocumentStatus & {
 /** `GET /documents/:documentId` */
 export type DocumentStatusResponse = DocumentDetails & { documentId: string };
 
+/** One entry of `GET /documents`. */
+export type DocumentSummary = DocumentStatus & {
+  documentId: string;
+  name: string;
+  /** ISO 8601 time of the upload. */
+  uploadedAt: string;
+};
+
+/** `GET /documents`: the signed-in user's documents, newest first. */
+export interface DocumentListResponse {
+  documents: DocumentSummary[];
+}
+
 /** An earlier message in the conversation, sent back with each question. */
 export interface ChatTurn {
   role: 'user' | 'assistant';

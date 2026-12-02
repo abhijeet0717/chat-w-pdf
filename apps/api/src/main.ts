@@ -13,6 +13,7 @@ import { Redis } from 'ioredis';
 
 import { createApp } from './app.ts';
 import { createChunkSearch } from './chunk-search.ts';
+import { createDocumentIndex } from './document-index.ts';
 import { createDocumentStatusReader } from './document-status.ts';
 import { apiEnv, type ApiEnv } from './env.ts';
 import { createGeminiAnswerer, createQueryEmbedder } from './gemini.ts';
@@ -84,6 +85,7 @@ const app = createApp({
   getUserId: (req) => getAuth(req).userId,
   uploadDir: env.UPLOAD_DIR,
   maxUploadBytes: env.MAX_UPLOAD_MB * 1024 * 1024,
+  documentIndex: createDocumentIndex(redis),
   enqueueIngestion: async (job: IngestionJob) => {
     await queue.add('ingest', job, {
       jobId: job.documentId,

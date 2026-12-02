@@ -27,7 +27,7 @@ export const geminiEnv = z.object({
     .default(768),
 });
 
-/** Valkey backs the BullMQ ingestion queue. */
+/** Valkey backs the BullMQ ingestion queue and each user's document list. */
 export const valkeyEnv = z.object({
   VALKEY_URL: z.url().default('redis://localhost:6379'),
 });
