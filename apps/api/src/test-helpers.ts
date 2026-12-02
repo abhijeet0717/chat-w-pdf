@@ -85,6 +85,7 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
       retrieveChunks: context.retrieveChunks,
       answerQuestion: context.answerQuestion,
       healthChecks: {},
+      version: 'test',
       ...overrides,
     });
   });

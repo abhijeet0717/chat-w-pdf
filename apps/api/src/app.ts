@@ -10,6 +10,8 @@ import { healthRouter, type HealthChecks } from './routes/health.ts';
 export interface AppOptions extends DocumentsOptions, ChatOptions, AuthOptions {
   corsOrigin: string;
   healthChecks: HealthChecks;
+  /** The build that is running, e.g. a commit SHA. */
+  version: string;
 }
 
 export function createApp(options: AppOptions): express.Express {
@@ -17,7 +19,7 @@ export function createApp(options: AppOptions): express.Express {
   app.disable('x-powered-by');
   app.use(cors({ origin: options.corsOrigin }));
 
-  app.use(healthRouter(options.healthChecks));
+  app.use(healthRouter(options.healthChecks, options.version));
   // Every document route needs a signed-in user; health checks stay public.
   app.use('/documents', requireSignIn(options));
   app.use(documentsRouter(options));
