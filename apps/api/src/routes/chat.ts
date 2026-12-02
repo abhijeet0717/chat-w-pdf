@@ -1,3 +1,4 @@
+import type { ChatEvent } from '@chat-w-pdf/shared/api';
 import express, { Router, type Response } from 'express';
 import { z } from 'zod';
 
@@ -143,7 +144,11 @@ export function chatRouter({
   return router;
 }
 
-function sendEvent(res: Response, event: string, data: unknown): void {
+function sendEvent<E extends ChatEvent['event']>(
+  res: Response,
+  event: E,
+  data: Extract<ChatEvent, { event: E }>['data'],
+): void {
   // JSON keeps each payload on one line, as the event-stream format requires.
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }

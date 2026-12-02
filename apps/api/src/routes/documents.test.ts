@@ -97,6 +97,7 @@ describe('GET /documents/:documentId', () => {
       status: 'ready',
       pages: 48,
       chunks: 185,
+      name: 'Report.pdf',
     });
 
     const response = await request(ctx.app).get(`/documents/${ID}`);
@@ -107,6 +108,7 @@ describe('GET /documents/:documentId', () => {
       status: 'ready',
       pages: 48,
       chunks: 185,
+      name: 'Report.pdf',
     });
     expect(ctx.getDocumentStatus).toHaveBeenCalledWith(ID);
   });

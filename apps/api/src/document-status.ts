@@ -1,19 +1,25 @@
-export type DocumentStatus =
-  | { status: 'queued' }
-  | { status: 'processing' }
-  | { status: 'ready'; chunks: number; pages?: number }
-  | { status: 'failed'; error: string };
+import { ingestionJobSchema } from '@chat-w-pdf/shared';
+import type { DocumentDetails } from '@chat-w-pdf/shared/api';
 
 /** The parts of a BullMQ job this module reads. */
 export interface StatusJob {
   getState: () => Promise<string>;
+  data: unknown;
   returnvalue: unknown;
   failedReason: string | undefined;
 }
 
+export interface StoredDocument {
+  chunks: number;
+  name?: string | undefined;
+}
+
 export interface DocumentStatusSources {
   getJob: (documentId: string) => Promise<StatusJob | undefined>;
-  countChunks: (documentId: string) => Promise<number>;
+  /** Looks the document up among the stored chunks; undefined when it has none. */
+  findStoredDocument: (
+    documentId: string,
+  ) => Promise<StoredDocument | undefined>;
 }
 
 /**
@@ -24,13 +30,15 @@ export interface DocumentStatusSources {
  */
 export function createDocumentStatusReader({
   getJob,
-  countChunks,
+  findStoredDocument,
 }: DocumentStatusSources): (
   documentId: string,
-) => Promise<DocumentStatus | undefined> {
+) => Promise<DocumentDetails | undefined> {
   return async (documentId) => {
     const job = await getJob(documentId);
     const state = await job?.getState();
+    const parsed = ingestionJobSchema.safeParse(job?.data);
+    const name = parsed.success ? { name: parsed.data.originalName } : {};
 
     // A delayed job is waiting to retry after a failed attempt.
     switch (state) {
@@ -38,20 +46,28 @@ export function createDocumentStatusReader({
       case 'prioritized':
       case 'waiting-children':
       case 'delayed':
-        return { status: 'queued' };
+        return { status: 'queued', ...name };
       case 'active':
-        return { status: 'processing' };
+        return { status: 'processing', ...name };
       case 'failed':
         return {
           status: 'failed',
           error: job?.failedReason ?? 'Processing failed.',
+          ...name,
         };
       case 'completed':
-        return { status: 'ready', ...readResult(job?.returnvalue) };
+        return { status: 'ready', ...readResult(job?.returnvalue), ...name };
     }
 
-    const chunks = await countChunks(documentId);
-    return chunks > 0 ? { status: 'ready', chunks } : undefined;
+    const stored = await findStoredDocument(documentId);
+    if (!stored) {
+      return undefined;
+    }
+    return {
+      status: 'ready',
+      chunks: stored.chunks,
+      ...(stored.name ? { name: stored.name } : {}),
+    };
   };
 }
 

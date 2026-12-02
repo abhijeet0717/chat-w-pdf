@@ -87,7 +87,7 @@ const app = createApp({
   },
   getDocumentStatus: createDocumentStatusReader({
     getJob: (documentId) => queue.getJob(documentId),
-    countChunks: chunks.count,
+    findStoredDocument: chunks.describe,
   }),
   retrieveChunks: async (documentId, question) =>
     chunks.search(documentId, await embedQuestion(question), CHUNKS_PER_ANSWER),
