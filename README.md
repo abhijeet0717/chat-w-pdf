@@ -84,12 +84,12 @@ Runs on <http://localhost:8000> and restarts on file changes. Configuration come
 root `.env`; the API exits with a list of problems if any value is invalid. Requires
 `GEMINI_API_KEY`, because questions are embedded and answered with Gemini.
 
-| Endpoint                           | Description                                                                                                   |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                      | `200` when Valkey and Qdrant are reachable, otherwise `503` naming the failing service                        |
-| `POST /documents`                  | Upload a PDF as multipart field `file`; returns `202` with a `documentId` and queues it for ingestion         |
-| `GET /documents/:documentId`       | Processing status: `queued`, `processing`, `ready` (with chunk and page counts) or `failed` (with the reason) |
-| `POST /documents/:documentId/chat` | Ask a question about a `ready` document; streams the answer as server-sent events                             |
+| Endpoint                           | Description                                                                                                                 |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                      | `200` when Valkey and Qdrant are reachable, otherwise `503` naming the failing service                                      |
+| `POST /documents`                  | Upload a PDF as multipart field `file`; returns `202` with a `documentId` and queues it for ingestion                       |
+| `GET /documents/:documentId`       | File name and processing status: `queued`, `processing`, `ready` (with chunk and page counts) or `failed` (with the reason) |
+| `POST /documents/:documentId/chat` | Ask a question about a `ready` document; streams the answer as server-sent events                                           |
 
 ```bash
 curl -F "file=@report.pdf" http://localhost:8000/documents
@@ -144,6 +144,21 @@ Jobs are retried for temporary failures (rate limits, network errors) and fail
 immediately for permanent ones (unreadable PDF, no text layer, invalid API key).
 Scanned PDFs without a text layer are not supported yet.
 
+### Web app
+
+```bash
+pnpm --filter @chat-w-pdf/web dev
+```
+
+Open <http://localhost:3000> with the API and worker running. Upload a PDF, watch it
+being processed, then ask questions. Answers stream in, and their page citations open
+the excerpts they were based on.
+
+The app calls the API at `http://localhost:8000`. To use another address, set
+`NEXT_PUBLIC_API_URL` when starting it, and add the app's address to the API's
+`CORS_ORIGIN`. The conversation is kept in the browser tab only, so reloading the page
+starts a new one.
+
 ## Development
 
 | Command             | What it does                   |
@@ -153,6 +168,7 @@ Scanned PDFs without a text layer are not supported yet.
 | `pnpm format:check` | Check formatting (used in CI)  |
 | `pnpm typecheck`    | Typecheck all packages         |
 | `pnpm test`         | Run all tests                  |
+| `pnpm build`        | Build the web app (used in CI) |
 
 Branches are named `feat/…`, `fix/…`, `chore/…` or `docs/…` and merged into `main`
 through a pull request. Commit messages follow
