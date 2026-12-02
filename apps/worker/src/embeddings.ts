@@ -44,14 +44,6 @@ const DEFAULT_RETRY_DELAY = 30_000;
 
 const realClock: Clock = { now: () => Date.now(), sleep: (ms) => delay(ms) };
 
-/**
- * Formats a chunk for gemini-embedding-2, which takes the retrieval task as a text
- * prefix rather than a `taskType` option. Queries use a different prefix.
- */
-export function formatDocumentText(title: string, text: string): string {
-  return `title: ${title} | text: ${text}`;
-}
-
 export function createGeminiEmbedder(
   ai: Pick<GoogleGenAI, 'models'>,
   options: EmbedderOptions,
