@@ -92,6 +92,20 @@ root `.env`; the API exits with a list of problems if any value is invalid.
 curl -F "file=@report.pdf" http://localhost:8000/documents
 ```
 
+### Worker
+
+```bash
+pnpm --filter @chat-w-pdf/worker dev
+```
+
+Processes uploaded PDFs from the queue: extracts the text of each page, splits it into
+overlapping chunks, embeds them with Gemini and stores them in Qdrant with their page
+numbers. Requires `GEMINI_API_KEY` in `.env`. The Qdrant collection is created on first use.
+
+Jobs are retried for temporary failures (rate limits, network errors) and fail
+immediately for permanent ones (unreadable PDF, no text layer, invalid API key).
+Scanned PDFs without a text layer are not supported yet.
+
 ## Development
 
 | Command             | What it does                   |
