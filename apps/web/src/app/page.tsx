@@ -2,6 +2,7 @@ import { Show } from '@clerk/nextjs';
 import { LockKeyhole } from 'lucide-react';
 
 import { buttonStyles, SignInAction, SiteHeader } from '@/components/ui.tsx';
+import { DocumentList } from '@/components/document-list.tsx';
 import { UploadPanel } from '@/components/upload-panel.tsx';
 
 export default function HomePage() {
@@ -19,6 +20,9 @@ export default function HomePage() {
         <div className="mt-8">
           <Show when="signed-in" fallback={<SignInPrompt />}>
             <UploadPanel />
+            <div className="mt-12">
+              <DocumentList />
+            </div>
           </Show>
         </div>
       </main>

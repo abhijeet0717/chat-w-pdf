@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleAlert, FileUp, LoaderCircle } from 'lucide-react';
+import { CircleAlert, FileUp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type DragEvent } from 'react';
 
@@ -8,7 +8,8 @@ import { ApiRequestError, uploadDocument } from '@/lib/api.ts';
 
 type UploadState =
   | { kind: 'idle' }
-  | { kind: 'uploading'; name: string }
+  /** `progress` is the fraction sent so far, from 0 to 1. */
+  | { kind: 'uploading'; name: string; progress: number }
   | { kind: 'error'; message: string };
 
 function isPdf(file: File): boolean {
@@ -35,9 +36,11 @@ export function UploadPanel() {
       return;
     }
 
-    setState({ kind: 'uploading', name: file.name });
+    setState({ kind: 'uploading', name: file.name, progress: 0 });
     try {
-      const { documentId } = await uploadDocument(file);
+      const { documentId } = await uploadDocument(file, (progress) => {
+        setState({ kind: 'uploading', name: file.name, progress });
+      });
       router.push(`/documents/${documentId}`);
     } catch (error) {
       setState({
@@ -94,18 +97,7 @@ export function UploadPanel() {
           }}
         />
         {uploading ? (
-          <>
-            <LoaderCircle
-              className="size-6 text-ink-muted motion-safe:animate-spin"
-              aria-hidden
-            />
-            <p className="mt-4 font-medium" role="status">
-              Uploading
-              <span className="block max-w-xs truncate font-normal text-ink-muted">
-                {state.name}
-              </span>
-            </p>
-          </>
+          <UploadProgress name={state.name} progress={state.progress} />
         ) : (
           <>
             <span
@@ -144,5 +136,44 @@ export function UploadPanel() {
         Document text is processed with Google Gemini.
       </p>
     </div>
+  );
+}
+
+function UploadProgress({
+  name,
+  progress,
+}: {
+  name: string;
+  progress: number;
+}) {
+  const percent = Math.round(progress * 100);
+  // Once every byte is sent, the server still stores the file and queues it.
+  const label = percent < 100 ? `Uploading… ${percent}%` : 'Finishing upload…';
+  // Spans only: this renders inside the drop zone's <label>.
+  return (
+    <span className="block w-full max-w-xs">
+      <span className="block truncate font-medium" title={name}>
+        {name}
+      </span>
+      <span
+        className="mt-4 block h-1 overflow-hidden rounded-full bg-line"
+        role="progressbar"
+        aria-label="Upload progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <span
+          className="block h-full rounded-full bg-mark-line transition-[width] duration-200 ease-out"
+          style={{ width: `${Math.max(percent, 2)}%` }}
+        />
+      </span>
+      <span
+        className="mt-2 block text-sm text-ink-muted tabular-nums"
+        role="status"
+      >
+        {label}
+      </span>
+    </span>
   );
 }
