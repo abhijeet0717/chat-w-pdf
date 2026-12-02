@@ -1,0 +1,126 @@
+@import 'tailwindcss';
+
+/*
+ * Visual system: warm paper ground, one warm grey family (stone), ink for text and
+ * primary actions, and a single accent, highlighter amber, reserved for citations,
+ * drop targets and progress. Red only for errors.
+ * Shape rule: controls 8px, surfaces 12px, citation marks 4px.
+ */
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  /* Quoted document text, so excerpts read as the document's own voice. */
+  --font-serif:
+    ui-serif, 'Iowan Old Style', Charter, 'Palatino Linotype', Georgia, serif;
+
+  --color-paper: #faf8f5;
+  --color-surface: #ffffff;
+  --color-tint: #f1ede7;
+  --color-line: #e7e3dd;
+  --color-line-strong: #d6d1ca;
+  --color-ink: #1c1917;
+  --color-ink-soft: #44403c;
+  --color-ink-muted: #625b55;
+
+  --color-mark: #fde68a;
+  --color-mark-hover: #fcd34d;
+  --color-mark-soft: #fef6d8;
+  --color-mark-line: #e0a526;
+
+  --color-danger: #b42318;
+  --color-danger-soft: #fdf1ef;
+  --color-danger-line: #f3c7c0;
+
+  --radius-control: 8px;
+  --radius-surface: 12px;
+  --radius-mark: 4px;
+
+  --animate-enter: enter 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  --animate-indeterminate: indeterminate 1.4s cubic-bezier(0.65, 0, 0.35, 1)
+    infinite;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @keyframes indeterminate {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-mark);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* Answers are Markdown rendered from the model's output. */
+@layer components {
+  .answer {
+    @apply text-[1rem] leading-7 text-ink;
+  }
+  .answer > * + * {
+    @apply mt-3;
+  }
+  .answer :where(h1, h2, h3, h4) {
+    @apply mt-5 text-[1rem] font-semibold;
+  }
+  .answer :where(ul, ol) {
+    @apply space-y-1.5 pl-5;
+  }
+  .answer ul {
+    @apply list-disc;
+  }
+  .answer ol {
+    @apply list-decimal;
+  }
+  .answer li::marker {
+    @apply text-ink-muted;
+  }
+  .answer strong {
+    @apply font-semibold;
+  }
+  .answer a {
+    @apply underline underline-offset-2;
+  }
+  .answer code {
+    @apply rounded-mark bg-tint px-1 py-0.5 text-[0.875em];
+  }
+  .answer blockquote {
+    @apply border-l-2 border-line-strong pl-4 text-ink-soft;
+  }
+  .answer table {
+    @apply block w-full overflow-x-auto text-sm tabular-nums;
+    border-collapse: collapse;
+  }
+  .answer :where(th, td) {
+    @apply border-b border-line px-3 py-2 text-left align-top;
+  }
+  .answer th {
+    @apply font-semibold;
+  }
+}
