@@ -6,11 +6,18 @@ import {
   loadEnv,
   type IngestionJob,
 } from '@chat-w-pdf/shared';
+import { GoogleGenAI } from '@google/genai';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 
 import { createApp } from './app.ts';
+import { createChunkSearch } from './chunk-search.ts';
+import { createDocumentStatusReader } from './document-status.ts';
 import { apiEnv, type ApiEnv } from './env.ts';
+import { createGeminiAnswerer, createQueryEmbedder } from './gemini.ts';
+
+/** Excerpts given to the model per question: about 8,000 characters of context. */
+const CHUNKS_PER_ANSWER = 8;
 
 let env: ApiEnv;
 try {
@@ -54,6 +61,17 @@ queue.on('error', (error) => {
   }
 });
 
+const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+const embedQuestion = createQueryEmbedder(ai, {
+  model: env.GEMINI_EMBEDDING_MODEL,
+  dimensions: env.GEMINI_EMBEDDING_DIMENSIONS,
+});
+const chunks = createChunkSearch({
+  url: env.QDRANT_URL,
+  apiKey: env.QDRANT_API_KEY,
+  collection: env.QDRANT_COLLECTION,
+});
+
 const app = createApp({
   corsOrigin: env.CORS_ORIGIN,
   uploadDir: env.UPLOAD_DIR,
@@ -66,6 +84,16 @@ const app = createApp({
       removeOnComplete: { count: 1_000 },
       removeOnFail: { count: 5_000 },
     });
+  },
+  getDocumentStatus: createDocumentStatusReader({
+    getJob: (documentId) => queue.getJob(documentId),
+    countChunks: chunks.count,
+  }),
+  retrieveChunks: async (documentId, question) =>
+    chunks.search(documentId, await embedQuestion(question), CHUNKS_PER_ANSWER),
+  answerQuestion: createGeminiAnswerer(ai, { model: env.GEMINI_CHAT_MODEL }),
+  log: (message) => {
+    console.log(message);
   },
   healthChecks: {
     valkey: () => Promise.resolve(redis.status === 'ready'),

@@ -1,12 +1,12 @@
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
-import multer from 'multer';
 
-import { HttpError } from './http-error.ts';
+import { HttpError, toHttpError } from './http-error.ts';
+import { chatRouter, type ChatOptions } from './routes/chat.ts';
 import { documentsRouter, type DocumentsOptions } from './routes/documents.ts';
 import { healthRouter, type HealthChecks } from './routes/health.ts';
 
-export interface AppOptions extends DocumentsOptions {
+export interface AppOptions extends DocumentsOptions, ChatOptions {
   corsOrigin: string;
   healthChecks: HealthChecks;
 }
@@ -18,6 +18,7 @@ export function createApp(options: AppOptions): express.Express {
 
   app.use(healthRouter(options.healthChecks));
   app.use(documentsRouter(options));
+  app.use(chatRouter(options));
 
   app.use((_req, _res, next) => {
     next(new HttpError(404, 'Not found.'));
@@ -28,16 +29,9 @@ export function createApp(options: AppOptions): express.Express {
 }
 
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
-  if (error instanceof HttpError) {
-    res.status(error.status).json({ error: error.message });
-    return;
+  const { status, message } = toHttpError(error);
+  if (status >= 500) {
+    console.error(error);
   }
-  if (error instanceof multer.MulterError) {
-    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-    res.status(status).json({ error: error.message });
-    return;
-  }
-
-  console.error(error);
-  res.status(500).json({ error: 'Internal server error.' });
+  res.status(status).json({ error: message });
 };
