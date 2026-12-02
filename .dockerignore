@@ -1,0 +1,13 @@
+# Only what the API and worker images need. Secrets never enter the build context.
+.env
+.env.*
+**/node_modules
+**/.next
+.git
+.github
+apps/web
+coverage
+uploads
+*.log
+**/*.test.ts
+**/test-helpers.ts
