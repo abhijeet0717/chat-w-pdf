@@ -117,6 +117,13 @@ export async function uploadDocument(
   });
 }
 
+/** Deletes a document with its stored pages and file. */
+export async function deleteDocument(documentId: string): Promise<void> {
+  await request(`/documents/${encodeURIComponent(documentId)}`, {
+    method: 'DELETE',
+  });
+}
+
 /** The signed-in user's documents, newest first. */
 export async function listDocuments(
   signal?: AbortSignal,

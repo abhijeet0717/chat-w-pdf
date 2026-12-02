@@ -6,12 +6,14 @@ const button =
   'inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-sm font-medium transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40';
 const primary = 'bg-ink text-paper hover:bg-ink-soft';
 const secondary = 'border border-line-strong bg-surface text-ink hover:bg-tint';
+const danger = 'bg-danger text-white hover:bg-danger/90';
 
 export const buttonStyles = {
   primary: `${button} h-10 px-4 ${primary}`,
   secondary: `${button} h-10 px-4 ${secondary}`,
-  /** Smaller, for the 56px header bar. */
-  headerSecondary: `${button} h-9 px-3 ${secondary}`,
+  /** Smaller, for the 56px header bar and inside list rows. */
+  secondarySmall: `${button} h-9 px-3 ${secondary}`,
+  dangerSmall: `${button} h-9 px-3 ${danger}`,
 };
 
 /** Product name with the highlighter mark that runs through the interface. */
@@ -60,7 +62,7 @@ export function SiteHeader({
           {actions}
           <Show
             when="signed-in"
-            fallback={<SignInAction className={buttonStyles.headerSecondary} />}
+            fallback={<SignInAction className={buttonStyles.secondarySmall} />}
           >
             {/* Fixed size, so the header doesn't shift while the avatar loads. */}
             <div className="flex size-8 items-center justify-center">

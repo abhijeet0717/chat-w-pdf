@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import request from 'supertest';
@@ -267,6 +267,79 @@ describe('GET /documents/:documentId', () => {
     const response = await request(ctx.app).get('/documents/..%2Fetc');
 
     expect(response.status).toBe(404);
+    expect(ctx.getDocumentStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /documents/:documentId', () => {
+  const ctx = useTestApp();
+  const ID = '8f1a563b-2c64-4d6a-9d0e-3b1f2a4c5d6e';
+
+  it('deletes the job, the PDF, the list entry and the chunks', async () => {
+    ctx.getDocumentStatus.mockResolvedValue({ status: 'ready', chunks: 3 });
+    const filePath = join(ctx.uploadDir, `${ID}.pdf`);
+    await writeFile(filePath, PDF);
+
+    const response = await request(ctx.app).delete(`/documents/${ID}`);
+
+    expect(response.status).toBe(204);
+    expect(ctx.getDocumentStatus).toHaveBeenCalledWith(ID, TEST_USER_ID);
+    expect(ctx.removeJob).toHaveBeenCalledWith(ID);
+    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.documentIndex.remove).toHaveBeenCalledWith(TEST_USER_ID, ID);
+    expect(ctx.deleteChunks).toHaveBeenCalledWith(ID, TEST_USER_ID);
+    // The chunks prove the document exists, so a failed delete can be retried.
+    expect(ctx.deleteChunks).toHaveBeenCalledAfter(ctx.documentIndex.remove);
+  });
+
+  it('deletes a failed document', async () => {
+    ctx.getDocumentStatus.mockResolvedValue({
+      status: 'failed',
+      error: 'No text.',
+    });
+
+    const response = await request(ctx.app).delete(`/documents/${ID}`);
+
+    expect(response.status).toBe(204);
+  });
+
+  it.each(['queued', 'processing'] as const)(
+    'refuses to delete a %s document',
+    async (status) => {
+      ctx.getDocumentStatus.mockResolvedValue({ status });
+
+      const response = await request(ctx.app).delete(`/documents/${ID}`);
+
+      expect(response.status).toBe(409);
+      expect(ctx.removeJob).not.toHaveBeenCalled();
+      expect(ctx.deleteChunks).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses when a worker picked the job up after the status check', async () => {
+    ctx.getDocumentStatus.mockResolvedValue({ status: 'failed', error: 'x' });
+    ctx.removeJob.mockResolvedValue(false);
+
+    const response = await request(ctx.app).delete(`/documents/${ID}`);
+
+    expect(response.status).toBe(409);
+    expect(ctx.deleteChunks).not.toHaveBeenCalled();
+    expect(ctx.documentIndex.remove).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for another user's or an unknown document", async () => {
+    const response = await request(ctx.app).delete(`/documents/${ID}`);
+
+    expect(response.status).toBe(404);
+    expect(ctx.removeJob).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when signed out', async () => {
+    ctx.getUserId.mockReturnValue(undefined);
+
+    const response = await request(ctx.app).delete(`/documents/${ID}`);
+
+    expect(response.status).toBe(401);
     expect(ctx.getDocumentStatus).not.toHaveBeenCalled();
   });
 });

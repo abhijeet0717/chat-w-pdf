@@ -86,7 +86,7 @@ export function DocumentWorkspace({ documentId }: { documentId: string }) {
         actions={
           <Link
             href="/"
-            className={buttonStyles.headerSecondary}
+            className={buttonStyles.secondarySmall}
             aria-label="Upload a PDF"
           >
             <Plus className="size-4" aria-hidden />

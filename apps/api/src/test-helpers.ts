@@ -24,6 +24,9 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     uploadDir: '',
     getUserId: vi.fn<(req: unknown) => string | undefined>(),
     enqueueIngestion: vi.fn<(job: IngestionJob) => Promise<void>>(),
+    deleteChunks:
+      vi.fn<(documentId: string, userId: string) => Promise<void>>(),
+    removeJob: vi.fn<(documentId: string) => Promise<boolean>>(),
     documentIndex: {
       add: vi.fn<DocumentIndex['add']>(),
       remove: vi.fn<DocumentIndex['remove']>(),
@@ -52,6 +55,8 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     context.uploadDir = await mkdtemp(join(tmpdir(), 'chat-w-pdf-api-'));
     context.getUserId.mockReset().mockReturnValue(TEST_USER_ID);
     context.enqueueIngestion.mockReset().mockResolvedValue(undefined);
+    context.deleteChunks.mockReset().mockResolvedValue(undefined);
+    context.removeJob.mockReset().mockResolvedValue(true);
     context.documentIndex.add.mockReset().mockResolvedValue(undefined);
     context.documentIndex.remove.mockReset().mockResolvedValue(undefined);
     context.documentIndex.list.mockReset().mockResolvedValue([]);
@@ -65,6 +70,8 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
       maxUploadBytes: 1024 * 1024,
       enqueueIngestion: context.enqueueIngestion,
       documentIndex: context.documentIndex,
+      deleteChunks: context.deleteChunks,
+      removeJob: context.removeJob,
       getDocumentStatus: context.getDocumentStatus,
       retrieveChunks: context.retrieveChunks,
       answerQuestion: context.answerQuestion,
