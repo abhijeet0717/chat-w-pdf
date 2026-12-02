@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { geminiEnv, qdrantEnv, storageEnv, valkeyEnv } from './env.ts';
+import { geminiEnv, objectStorageEnv, qdrantEnv, valkeyEnv } from './env.ts';
 
 const exampleFile = readFileSync(
   resolve(import.meta.dirname, '../../../.env.example'),
@@ -18,7 +18,7 @@ const documented = new Set(
 );
 
 describe('.env.example', () => {
-  const schemas = { geminiEnv, valkeyEnv, qdrantEnv, storageEnv };
+  const schemas = { geminiEnv, valkeyEnv, qdrantEnv, objectStorageEnv };
 
   for (const [name, schema] of Object.entries(schemas)) {
     it(`documents every variable in ${name}`, () => {

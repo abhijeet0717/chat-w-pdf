@@ -13,12 +13,16 @@ back to the source pages.
 ┌────────────┐   upload / chat   ┌───────────┐   enqueue   ┌──────────┐
 │  apps/web  │ ────────────────▶ │ apps/api  │ ──────────▶ │  Valkey  │
 │  Next.js   │ ◀──── stream ──── │           │             │ (BullMQ) │
-└────────────┘                   └─────┬─────┘             └────┬─────┘
-                                       │ search                 │ jobs
-                                       ▼                        ▼
-                                 ┌───────────┐  embeddings ┌────────────┐
-                                 │  Qdrant   │ ◀────────── │ apps/worker│
-                                 └───────────┘             └────────────┘
+└────────────┘                   └─┬───────┬─┘             └────┬─────┘
+                         store PDF │       │ search             │ jobs
+                    ┌──────────────┘       ▼                    ▼
+                    ▼                ┌───────────┐  store ┌────────────┐
+             ┌─────────────┐         │  Qdrant   │ ◀──────│ apps/worker│
+             │ PDF storage │         └───────────┘        └─────┬──────┘
+             │ (S3 / R2)   │                                    │
+             └─────────────┘                                    │
+                    ▲                   read PDF                │
+                    └───────────────────────────────────────────┘
 ```
 
 | Part             | Tech                                |
@@ -28,6 +32,7 @@ back to the source pages.
 | API              | Node.js, Express, TypeScript        |
 | Ingestion worker | BullMQ, unpdf (PDF text extraction) |
 | Queue, doc index | Valkey                              |
+| PDF storage      | S3-compatible (RustFS locally)      |
 | Vector store     | Qdrant                              |
 | LLM / embeddings | Google Gemini                       |
 | Monorepo         | pnpm workspaces                     |
@@ -66,7 +71,9 @@ Requirements: Node.js 24+, pnpm (via Corepack) and Docker.
      <https://dashboard.clerk.com> (the free plan is enough) and copy both keys from
      **Configure → API keys**. The API and the web app read the same two keys.
 
-3. Start Valkey and Qdrant. Both listen on `localhost` only, and `--wait` returns once they are healthy.
+3. Start Valkey, Qdrant and RustFS (S3-compatible storage for the PDFs). All listen on
+   `localhost` only, and `--wait` returns once they are healthy. RustFS creates the
+   `chat-w-pdf` bucket on first start; the `S3_*` values in `.env.example` match it.
 
    ```bash
    docker compose up -d --wait
@@ -79,6 +86,10 @@ Requirements: Node.js 24+, pnpm (via Corepack) and Docker.
 | Stop services (keep data)         | `docker compose down`    |
 | Stop services and delete all data | `docker compose down -v` |
 | Follow service logs               | `docker compose logs -f` |
+
+In production, PDFs go to any S3-compatible service instead of RustFS, such as
+Cloudflare R2 or AWS S3: set the `S3_*` variables as described in `.env.example`. The
+API and worker can then run on different machines.
 
 ### API
 
@@ -98,7 +109,7 @@ Only tokens issued to the web app (`CORS_ORIGIN`) are accepted.
 
 | Endpoint                           | Description                                                                                                                 |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                      | `200` when Valkey and Qdrant are reachable, otherwise `503` naming the failing service                                      |
+| `GET /health`                      | `200` when Valkey, Qdrant and storage are reachable, otherwise `503` naming the failing service                             |
 | `POST /documents`                  | Upload a PDF as multipart field `file`; returns `202` with a `documentId` and queues it for ingestion                       |
 | `GET /documents`                   | The signed-in user's documents, newest first (up to 100), each with its name, upload time and processing status             |
 | `GET /documents/:documentId`       | File name and processing status: `queued`, `processing`, `ready` (with chunk and page counts) or `failed` (with the reason) |
@@ -158,7 +169,7 @@ other Gemini errors such as an invalid key or model.
 pnpm --filter @chat-w-pdf/worker dev
 ```
 
-Processes uploaded PDFs from the queue: extracts the text of each page, splits it into
+Processes uploaded PDFs from the queue: reads the PDF from object storage, extracts the text of each page, splits it into
 overlapping chunks, embeds them with Gemini and stores them in Qdrant with their page
 numbers. Requires `GEMINI_API_KEY` in `.env`. The Qdrant collection is created on first use.
 

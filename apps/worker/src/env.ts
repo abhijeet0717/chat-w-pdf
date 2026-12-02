@@ -1,7 +1,7 @@
 import {
   geminiEnv,
+  objectStorageEnv,
   qdrantEnv,
-  storageEnv,
   valkeyEnv,
 } from '@chat-w-pdf/shared';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ export const workerEnv = z.object({
   ...geminiEnv.shape,
   ...valkeyEnv.shape,
   ...qdrantEnv.shape,
-  ...storageEnv.shape,
+  ...objectStorageEnv.shape,
   /** Gemini counts each embedded chunk as one request. The free tier allows 100 per minute. */
   GEMINI_EMBEDDING_REQUESTS_PER_MINUTE: z.coerce
     .number()

@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
-import type { IngestionJob } from '@chat-w-pdf/shared';
+import type { IngestionJob, PdfStore } from '@chat-w-pdf/shared';
 import type {
   DocumentDetails,
   DocumentListResponse,
@@ -17,7 +15,8 @@ import type { DocumentIndex } from '../document-index.ts';
 import { HttpError } from '../http-error.ts';
 
 export interface DocumentsOptions {
-  uploadDir: string;
+  /** Object storage for the uploaded PDFs, which the worker reads them from. */
+  pdfs: Pick<PdfStore, 'put' | 'delete'>;
   maxUploadBytes: number;
   enqueueIngestion: (job: IngestionJob) => Promise<void>;
   /** Each user's uploads, for the document list. */
@@ -50,7 +49,7 @@ export function parseDocumentId(value: string): string {
 }
 
 export function documentsRouter({
-  uploadDir,
+  pdfs,
   maxUploadBytes,
   enqueueIngestion,
   documentIndex,
@@ -58,9 +57,6 @@ export function documentsRouter({
   removeJob,
   getDocumentStatus,
 }: DocumentsOptions): Router {
-  const filePathOf = (documentId: string) =>
-    join(uploadDir, `${documentId}.pdf`);
-
   const router = Router();
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -78,11 +74,10 @@ export function documentsRouter({
       throw new HttpError(415, 'Only PDF files are accepted.');
     }
 
-    // Store under a generated name; the user's file name never touches the file system.
+    // Stored under a generated id; the user's file name is only ever displayed.
     const documentId = randomUUID();
     const userId = signedInUserId(res);
-    const filePath = filePathOf(documentId);
-    await writeFile(filePath, file.buffer, { flag: 'wx' });
+    await pdfs.put(documentId, file.buffer);
 
     // Listed before it is queued, so a document is never processed without a record.
     try {
@@ -94,12 +89,11 @@ export function documentsRouter({
       await enqueueIngestion({
         documentId,
         userId,
-        filePath,
         originalName: file.originalname,
       });
     } catch (error) {
       await Promise.allSettled([
-        rm(filePath, { force: true }),
+        pdfs.delete(documentId),
         documentIndex.remove(userId, documentId),
       ]);
       throw error;
@@ -172,7 +166,7 @@ export function documentsRouter({
     if (!(await removeJob(documentId))) {
       throw stillProcessing;
     }
-    await rm(filePathOf(documentId), { force: true });
+    await pdfs.delete(documentId);
     await documentIndex.remove(userId, documentId);
     await deleteChunks(documentId, userId);
     res.status(204).end();

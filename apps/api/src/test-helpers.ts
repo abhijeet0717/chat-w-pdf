@@ -1,11 +1,6 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import type { IngestionJob } from '@chat-w-pdf/shared';
-import { afterEach, beforeEach, vi } from 'vitest';
-
 import type { DocumentDetails } from '@chat-w-pdf/shared/api';
+import { beforeEach, vi } from 'vitest';
 
 import { createApp, type AppOptions } from './app.ts';
 import type { DocumentIndex } from './document-index.ts';
@@ -16,12 +11,24 @@ import type { RetrievedChunk } from './prompt.ts';
 export const TEST_USER_ID = 'user_owner';
 
 /**
- * Creates an app backed by a temporary upload directory and stubbed services. Requests
- * are signed in as TEST_USER_ID; make `getUserId` return undefined to sign out.
+ * Creates an app backed by stubbed services, with uploaded PDFs kept in
+ * `pdfs.stored`. Requests are signed in as TEST_USER_ID; make `getUserId` return
+ * undefined to sign out.
  */
 export function useTestApp(overrides: Partial<AppOptions> = {}) {
+  const stored = new Map<string, Uint8Array>();
   const context = {
-    uploadDir: '',
+    pdfs: {
+      stored,
+      put: vi.fn((documentId: string, bytes: Uint8Array) => {
+        stored.set(documentId, bytes);
+        return Promise.resolve();
+      }),
+      delete: vi.fn((documentId: string) => {
+        stored.delete(documentId);
+        return Promise.resolve();
+      }),
+    },
     getUserId: vi.fn<(req: unknown) => string | undefined>(),
     enqueueIngestion: vi.fn<(job: IngestionJob) => Promise<void>>(),
     deleteChunks:
@@ -51,8 +58,10 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     app: undefined as unknown as ReturnType<typeof createApp>,
   };
 
-  beforeEach(async () => {
-    context.uploadDir = await mkdtemp(join(tmpdir(), 'chat-w-pdf-api-'));
+  beforeEach(() => {
+    stored.clear();
+    context.pdfs.put.mockClear();
+    context.pdfs.delete.mockClear();
     context.getUserId.mockReset().mockReturnValue(TEST_USER_ID);
     context.enqueueIngestion.mockReset().mockResolvedValue(undefined);
     context.deleteChunks.mockReset().mockResolvedValue(undefined);
@@ -65,7 +74,7 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
     context.answerQuestion.mockReset();
     context.app = createApp({
       corsOrigin: 'http://localhost:3000',
-      uploadDir: context.uploadDir,
+      pdfs: context.pdfs,
       getUserId: context.getUserId,
       maxUploadBytes: 1024 * 1024,
       enqueueIngestion: context.enqueueIngestion,
@@ -78,10 +87,6 @@ export function useTestApp(overrides: Partial<AppOptions> = {}) {
       healthChecks: {},
       ...overrides,
     });
-  });
-
-  afterEach(async () => {
-    await rm(context.uploadDir, { recursive: true, force: true });
   });
 
   return context;

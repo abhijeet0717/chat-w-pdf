@@ -1,6 +1,3 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -26,12 +23,10 @@ describe('POST /documents', () => {
       status: 'queued',
     });
 
-    const filePath = join(ctx.uploadDir, `${documentId}.pdf`);
-    expect(await readFile(filePath)).toEqual(PDF);
+    expect(Buffer.from(ctx.pdfs.stored.get(documentId) ?? [])).toEqual(PDF);
     expect(ctx.enqueueIngestion).toHaveBeenCalledExactlyOnceWith({
       documentId,
       userId: TEST_USER_ID,
-      filePath,
       originalName: 'Annual Report ✓.pdf',
     });
   });
@@ -72,7 +67,7 @@ describe('POST /documents', () => {
 
     expect(response.status).toBe(401);
     expect(response.body).toEqual({ error: 'Sign in to continue.' });
-    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.pdfs.stored.size).toBe(0);
     expect(ctx.enqueueIngestion).not.toHaveBeenCalled();
   });
 
@@ -92,7 +87,7 @@ describe('POST /documents', () => {
       });
 
     expect(response.status).toBe(415);
-    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.pdfs.stored.size).toBe(0);
   });
 
   it('rejects files over the size limit', async () => {
@@ -103,7 +98,7 @@ describe('POST /documents', () => {
       .attach('file', tooLarge, { filename: 'big.pdf' });
 
     expect(response.status).toBe(413);
-    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.pdfs.stored.size).toBe(0);
   });
 
   it('rejects a file sent under the wrong field name', async () => {
@@ -125,7 +120,7 @@ describe('POST /documents', () => {
 
     expect(response.status).toBe(500);
     expect(response.body).toEqual({ error: 'Internal server error.' });
-    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.pdfs.stored.size).toBe(0);
     const added = ctx.documentIndex.add.mock.calls[0]?.[1];
     expect(ctx.documentIndex.remove).toHaveBeenCalledExactlyOnceWith(
       TEST_USER_ID,
@@ -141,7 +136,7 @@ describe('POST /documents', () => {
       .attach('file', PDF, { filename: 'doc.pdf' });
 
     expect(response.status).toBe(500);
-    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.pdfs.stored.size).toBe(0);
     expect(ctx.enqueueIngestion).not.toHaveBeenCalled();
   });
 });
@@ -277,15 +272,14 @@ describe('DELETE /documents/:documentId', () => {
 
   it('deletes the job, the PDF, the list entry and the chunks', async () => {
     ctx.getDocumentStatus.mockResolvedValue({ status: 'ready', chunks: 3 });
-    const filePath = join(ctx.uploadDir, `${ID}.pdf`);
-    await writeFile(filePath, PDF);
+    ctx.pdfs.stored.set(ID, PDF);
 
     const response = await request(ctx.app).delete(`/documents/${ID}`);
 
     expect(response.status).toBe(204);
     expect(ctx.getDocumentStatus).toHaveBeenCalledWith(ID, TEST_USER_ID);
     expect(ctx.removeJob).toHaveBeenCalledWith(ID);
-    expect(await readdir(ctx.uploadDir)).toEqual([]);
+    expect(ctx.pdfs.stored.size).toBe(0);
     expect(ctx.documentIndex.remove).toHaveBeenCalledWith(TEST_USER_ID, ID);
     expect(ctx.deleteChunks).toHaveBeenCalledWith(ID, TEST_USER_ID);
     // The chunks prove the document exists, so a failed delete can be retried.

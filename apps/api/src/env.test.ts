@@ -10,6 +10,9 @@ const REQUIRED = {
   GEMINI_API_KEY: 'key',
   CLERK_PUBLISHABLE_KEY: 'pk_test_example',
   CLERK_SECRET_KEY: 'sk_test_example',
+  S3_BUCKET: 'chat-w-pdf',
+  S3_ACCESS_KEY_ID: 'key',
+  S3_SECRET_ACCESS_KEY: 'secret',
 };
 
 describe('apiEnv', () => {

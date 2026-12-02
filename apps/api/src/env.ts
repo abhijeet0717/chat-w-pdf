@@ -1,7 +1,7 @@
 import {
   geminiEnv,
+  objectStorageEnv,
   qdrantEnv,
-  storageEnv,
   valkeyEnv,
 } from '@chat-w-pdf/shared';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ export const apiEnv = z.object({
   ...geminiEnv.shape,
   ...valkeyEnv.shape,
   ...qdrantEnv.shape,
-  ...storageEnv.shape,
+  ...objectStorageEnv.shape,
   /** Clerk keys from the dashboard (Configure → API keys). The web app reads them too. */
   CLERK_PUBLISHABLE_KEY: z.string().startsWith('pk_'),
   CLERK_SECRET_KEY: z.string().startsWith('sk_'),

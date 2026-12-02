@@ -39,6 +39,31 @@ services:
       timeout: 3s
       retries: 10
 
+  # S3-compatible object storage for uploaded PDFs (production uses R2 or S3).
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      # Local development credentials, also in .env.example. Never use them elsewhere.
+      RUSTFS_ACCESS_KEY: chat-w-pdf
+      RUSTFS_SECRET_KEY: local-development-only
+    ports:
+      - '127.0.0.1:9000:9000'
+    volumes:
+      - rustfs-data:/data
+    # Healthy once the bucket exists: creates it on first start. curl signs the S3
+    # requests itself, so no extra tooling is needed.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          s3="--aws-sigv4 aws:amz:us-east-1:s3 --user chat-w-pdf:local-development-only";
+          curl -fsS -o /dev/null -I $$s3 http://127.0.0.1:9000/chat-w-pdf
+          || curl -fsS -o /dev/null -X PUT $$s3 http://127.0.0.1:9000/chat-w-pdf
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   valkey-data:
   qdrant-data:
+  rustfs-data:

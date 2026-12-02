@@ -1,5 +1,3 @@
-import { resolve } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -7,8 +5,8 @@ import {
   EnvValidationError,
   loadEnv,
   geminiEnv,
+  objectStorageEnv,
   qdrantEnv,
-  storageEnv,
   valkeyEnv,
 } from './env.ts';
 
@@ -78,24 +76,35 @@ describe('loadEnv', () => {
   });
 });
 
-describe('storageEnv', () => {
-  const repoRoot = resolve(import.meta.dirname, '../../..');
+describe('objectStorageEnv', () => {
+  const required = {
+    S3_BUCKET: 'chat-w-pdf',
+    S3_ACCESS_KEY_ID: 'key',
+    S3_SECRET_ACCESS_KEY: 'secret',
+  };
 
-  it('resolves a relative UPLOAD_DIR against the repository root', () => {
-    const env = loadEnv(storageEnv, { UPLOAD_DIR: './data/uploads' });
-
-    expect(env.UPLOAD_DIR).toBe(resolve(repoRoot, 'data/uploads'));
+  it('defaults to AWS-style addressing without a custom endpoint', () => {
+    expect(loadEnv(objectStorageEnv, required)).toEqual({
+      ...required,
+      S3_REGION: 'us-east-1',
+      S3_FORCE_PATH_STYLE: false,
+    });
   });
 
-  it('defaults to <repo>/uploads', () => {
-    expect(loadEnv(storageEnv, {}).UPLOAD_DIR).toBe(
-      resolve(repoRoot, 'uploads'),
+  it('parses path-style addressing for a local endpoint', () => {
+    const env = loadEnv(objectStorageEnv, {
+      ...required,
+      S3_ENDPOINT: 'http://localhost:9000',
+      S3_FORCE_PATH_STYLE: 'true',
+    });
+
+    expect(env.S3_ENDPOINT).toBe('http://localhost:9000');
+    expect(env.S3_FORCE_PATH_STYLE).toBe(true);
+  });
+
+  it('requires the bucket and credentials', () => {
+    expect(() => loadEnv(objectStorageEnv, {})).toThrow(
+      /S3_BUCKET[\s\S]*S3_ACCESS_KEY_ID[\s\S]*S3_SECRET_ACCESS_KEY/,
     );
-  });
-
-  it('keeps an absolute UPLOAD_DIR unchanged', () => {
-    expect(
-      loadEnv(storageEnv, { UPLOAD_DIR: '/var/data/uploads' }).UPLOAD_DIR,
-    ).toBe('/var/data/uploads');
   });
 });

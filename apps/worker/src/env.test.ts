@@ -6,12 +6,19 @@ import { describe, expect, it } from 'vitest';
 
 import { workerEnv } from './env.ts';
 
+const REQUIRED = {
+  GEMINI_API_KEY: 'key',
+  S3_BUCKET: 'chat-w-pdf',
+  S3_ACCESS_KEY_ID: 'key',
+  S3_SECRET_ACCESS_KEY: 'secret',
+};
+
 describe('workerEnv', () => {
-  it('requires the Gemini API key and defaults the rest', () => {
-    expect(() => loadEnv(workerEnv, {})).toThrow(/GEMINI_API_KEY/);
-    expect(
-      loadEnv(workerEnv, { GEMINI_API_KEY: 'key' }).WORKER_CONCURRENCY,
-    ).toBe(2);
+  it('requires the Gemini key and object storage, and defaults the rest', () => {
+    expect(() => loadEnv(workerEnv, {})).toThrow(
+      /GEMINI_API_KEY[\s\S]*S3_BUCKET/,
+    );
+    expect(loadEnv(workerEnv, REQUIRED).WORKER_CONCURRENCY).toBe(2);
   });
 
   it('is fully documented in .env.example', () => {
