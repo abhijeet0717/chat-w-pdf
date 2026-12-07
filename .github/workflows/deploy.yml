@@ -1,24 +1,22 @@
 name: Deploy
 
-# Ships the backend after CI passes on main: builds the Docker image, pushes it to
-# GitHub Container Registry, tells Render to run it and waits until /health reports
-# the new version. The web app is deployed separately, by Vercel's Git integration.
+# Ships the backend: builds the Docker image, pushes it to GitHub Container Registry,
+# tells Render to run it and waits until /health reports the new version. CI calls it
+# after its checks pass on main; it can also be run by hand from the Actions tab. The
+# web app is deployed separately, by Vercel's Git integration.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
-  # Runs an image that is already in the registry, e.g. to roll back.
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
   workflow_dispatch:
     inputs:
       version:
-        description: Commit SHA of the image to deploy
-        required: true
-
-# One deployment at a time. A newer one waits rather than cancelling one in progress.
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+        description: >-
+          Commit SHA of an image in the registry to deploy, e.g. to roll back. Leave
+          empty to build and deploy the selected branch.
+        required: false
 
 permissions:
   contents: read
@@ -27,33 +25,32 @@ permissions:
 jobs:
   deploy:
     name: Deploy backend
-    # After CI succeeded for a push to main, never for a pull request.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    # One deployment at a time. A newer one waits rather than cancelling one in progress.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     env:
-      VERSION: ${{ inputs.version || github.event.workflow_run.head_sha }}
+      VERSION: ${{ inputs.version || github.sha }}
+      # Without a version to roll back to, build the commit being deployed.
+      BUILD: ${{ inputs.version == '' }}
     steps:
       - name: Name the image
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-server" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
-        if: github.event_name == 'workflow_run'
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+        if: env.BUILD == 'true'
       - uses: docker/setup-buildx-action@v4
-        if: github.event_name == 'workflow_run'
+        if: env.BUILD == 'true'
       - uses: docker/login-action@v4
-        if: github.event_name == 'workflow_run'
+        if: env.BUILD == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push the image
         uses: docker/build-push-action@v7
-        if: github.event_name == 'workflow_run'
+        if: env.BUILD == 'true'
         with:
           context: .
           push: true
@@ -63,7 +60,8 @@ jobs:
             ${{ env.IMAGE }}:latest
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # A cache that can't be written mustn't fail the build; it only costs speed.
+          cache-to: type=gha,mode=max,ignore-error=true
 
       - name: Tell Render to run the image
         id: render
