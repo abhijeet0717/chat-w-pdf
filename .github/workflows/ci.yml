@@ -40,7 +40,8 @@ jobs:
           tags: chat-w-pdf-server:ci
           load: true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # A cache that can't be written (e.g. re-running a merged PR) mustn't fail the build.
+          cache-to: type=gha,mode=max,ignore-error=true
       # Each app imports every module before validating its configuration, so exiting
       # with "Invalid environment variables" proves the image has all it needs to run.
       - name: Smoke test the default command and each app on its own
@@ -56,3 +57,14 @@ jobs:
             grep -q 'Invalid environment variables' <<<"$output"
             echo "::endgroup::"
           done
+
+  deploy:
+    name: Deploy
+    needs: [check, image]
+    # Pushes to main only; pull requests are checked but never deployed.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
