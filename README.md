@@ -231,11 +231,12 @@ Everything runs on free plans that don't need a credit card:
 | PDF storage    | [Backblaze B2](https://www.backblaze.com/cloud-storage) (10 GB free)    |
 | Sign-in        | Clerk development instance                                              |
 
-Every merge to `main` deploys itself. The **Deploy** workflow runs after CI passes:
-it builds the image, pushes it to `ghcr.io/<owner>/chat-w-pdf-server` tagged with the
-commit SHA, tells Render to run that image and waits until `/health` reports the new
-version. Vercel deploys the web app from the same push. To roll back, run **Deploy**
-from the Actions tab with the SHA of an earlier commit.
+Every merge to `main` deploys itself. CI's last job, **Deploy**, runs once the checks
+pass: it builds the image, pushes it to `ghcr.io/<owner>/chat-w-pdf-server` tagged with
+the commit SHA, tells Render to run that image and waits until `/health` reports the new
+version. Vercel deploys the web app from the same push. To deploy by hand, run the
+**Deploy** workflow from the Actions tab; to roll back, give it the SHA of an earlier
+commit.
 
 What the free plans mean in practice:
 
@@ -257,8 +258,9 @@ What the free plans mean in practice:
 3. **Backblaze B2:** create a private bucket and an application key limited to it. The
    S3 endpoint is shown on the bucket, like `https://s3.us-west-004.backblazeb2.com`;
    the region is the part after `s3.` (`us-west-004`).
-4. **Publish the first image:** merge to `main` (or run the **Deploy** workflow). The
-   image is published, and the workflow warns that Render isn't configured yet. Then
+4. **Publish the first image:** run the **Deploy** workflow from the Actions tab on
+   `main`, leaving the version empty. It publishes the image and warns that Render
+   isn't configured yet. Then
    make the package public: on GitHub, open **Packages → chat-w-pdf-server → Package
    settings** and change its visibility. The image contains no secrets.
 5. **Render:** create a **Web Service** from an **existing image**,
